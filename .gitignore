@@ -1,8 +1,23 @@
-# Compilación
+# Compilación y paquetes generados
 /target/
 /dist/
+/release/
 **/*.rs.bk
 *.pdb
+
+# Artefactos de empaquetado (se regeneran con packaging/ o en GitHub Actions)
+*.deb
+*.dmg
+*.AppImage
+*.tar.gz
+*.zip
+*.exe
+*.msi
+
+# Archivos temporales
+*.log
+*.tmp
+*.bak
 
 # Paquetes y sistemas operativos
 .DS_Store

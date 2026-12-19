@@ -16,6 +16,11 @@ y el versionado usa [SemVer](https://semver.org/lang/es/).
 - Paquete `.dmg` para macOS y paquetes `.deb` y `.tar.gz` para Linux.
 - Archivo `LICENSE` (MIT) y este `CHANGELOG.md`.
 
+### Cambiado
+
+- README con el icono y la cabecera centrados, instrucciones para descargar e instalar desde los Releases generados por GitHub Actions y avisos detallados sobre los instaladores sin firmar de Windows y macOS.
+- `.gitignore` ampliado para excluir artefactos de empaquetado y archivos temporales.
+
 ## [0.1.0] - 2026-12-19
 
 Primera versión pública de **rustdown-edit**.

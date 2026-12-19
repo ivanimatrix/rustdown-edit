@@ -1,25 +1,34 @@
-<p align="center">
-  <img src="assets/icon.png" width="128" height="128" alt="Icono de rustdown-edit">
-</p>
+<div align="center">
+  <img src="assets/icon.png" width="128" height="128" alt="Icono de rustdown-edit" />
 
-# rustdown-edit
+  <h1>rustdown-edit</h1>
 
-**Editor Markdown WYSIWYG de escritorio**: escribe y da formato como en un procesador de textos, pero guardas tus documentos como Markdown estándar.
+  <p><strong>Editor Markdown WYSIWYG de escritorio</strong>: escribe y da formato como en un procesador de textos, pero guardas tus documentos como Markdown estándar.</p>
 
-Disponible para **Windows**, **macOS** y **Linux**.
+  <p>Disponible para <strong>Windows</strong>, <strong>macOS</strong> y <strong>Linux</strong>.</p>
+</div>
 
 ---
 
 ## Descargar e instalar
 
-Descarga la última versión desde la página de [**Releases**](https://github.com/ivanimatrix/rustdown-edit/releases).
+Los instaladores de **Windows**, **macOS** y **Linux** se generan automáticamente con **GitHub Actions** al publicar una etiqueta `v*` y se adjuntan a la página de [**Releases**](https://github.com/ivanimatrix/rustdown-edit/releases). Entra en la última versión, despliega **Assets** y descarga el archivo correspondiente a tu sistema.
+
+> Si todavía no hay una Release publicada, también puedes descargar los paquetes generados por el último flujo de trabajo desde la pestaña **Actions** → **Build y Release** → **Artifacts**.
 
 ### Windows (x86_64)
 
 - **Instalador recomendado**: `rustdown-edit-0.1.0-windows-x86_64-setup.exe`. Ejecútalo y sigue el asistente; crea accesos directos en el menú Inicio y el escritorio.
 - **Versión portable**: `rustdown-edit-0.1.0-windows-x86_64.zip`. Descomprímelo y ejecuta `rustdown-edit.exe`.
 
-> Al no estar firmado, Windows SmartScreen puede mostrar un aviso. Pulsa **Más información → Ejecutar de todas formas**.
+> **Aviso: instalador y ejecutable sin firmar.** El paquete de Windows no está firmado digitalmente, por lo que SmartScreen puede mostrar «Windows protegió tu PC» o advertir de que el editor es desconocido. Es un aviso esperado en un proyecto sin certificado de firma de código; no significa que el archivo esté dañado si lo descargaste desde **Releases**.
+>
+> **Cómo instalar en Windows:**
+>
+> 1. Descarga el `.exe` (instalador) o el `.zip` (portable) desde **Releases**.
+> 2. Si SmartScreen bloquea el instalador, pulsa **Más información** y después **Ejecutar de todas formas**.
+> 3. Si usas el `.zip`, descomprímelo, haz clic derecho en `rustdown-edit.exe` → **Propiedades**, marca **Desbloquear** si aparece y pulsa **Aceptar**.
+> 4. Ejecuta el instalador y completa el asistente, o abre directamente `rustdown-edit.exe` si elegiste la versión portable.
 
 ### macOS
 
@@ -28,8 +37,20 @@ Descarga la última versión desde la página de [**Releases**](https://github.c
 
 Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábrelo desde Launchpad.
 
-> La aplicación no está notarizada por Apple. En el primer inicio, haz clic derecho en el icono y elige **Abrir**, o ejecuta en Terminal:
-> `xattr -dr com.apple.quarantine /Applications/rustdown-edit.app`.
+> **Aviso: aplicación sin firmar ni notarizar.** Como el `.dmg` y la app no están firmados por Apple, macOS puede mostrar «No se puede abrir rustdown-edit porque proviene de un desarrollador no identificado» o indicar que la aplicación está dañada. Es lo esperado en una app distribuida sin certificado de desarrollador de Apple.
+>
+> **Cómo instalar y abrir en macOS:**
+>
+> 1. Descarga el `.dmg` correspondiente desde **Releases**, ábrelo y arrastra **rustdown-edit** a **Aplicaciones**. Cierra el `.dmg`.
+> 2. En **Aplicaciones**, haz clic derecho (o Control + clic) sobre **rustdown-edit** y elige **Abrir**. Confirma con **Abrir**.
+> 3. Si macOS sigue bloqueándola, ve a **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir de todos modos**.
+> 4. Si aparece un mensaje de que la app está dañada, ejecuta en Terminal:
+>
+>    ```bash
+>    xattr -dr com.apple.quarantine /Applications/rustdown-edit.app
+>    ```
+>
+>    y vuelve a abrirla.
 
 ### Linux (x86_64)
 
