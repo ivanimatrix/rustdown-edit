@@ -25,6 +25,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 install -m 755 "$BIN" "$APP/Contents/MacOS/rustdown-edit"
 sed "s/__VERSION__/${VERSION}/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 install -m 644 LICENSE "$APP/Contents/Resources/LICENSE"
+install -m 644 assets/icon.icns "$APP/Contents/Resources/rustdown-edit.icns"
 
 # Firma ad-hoc para que macOS permita ejecutar el binario en Apple Silicon.
 codesign --force --deep --sign - "$APP"

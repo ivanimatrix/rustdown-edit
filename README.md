@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" width="128" height="128" alt="Icono de rustdown-edit">
+</p>
+
 # rustdown-edit
 
 **Editor Markdown WYSIWYG de escritorio**: escribe y da formato como en un procesador de textos, pero guardas tus documentos como Markdown estándar.
@@ -42,7 +46,9 @@ Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábre
   ./rustdown-edit
   ```
 
-Funciona tanto en **X11** como en **Wayland**. Para ejecutar el paquete `.deb` necesitas las bibliotecas gráficas habituales (`libxkbcommon0`, `libx11-6`, `libgl1`, `libegl1`; `libwayland-client0` es recomendable).
+  El `.tar.gz` incluye `rustdown-edit.desktop` y la carpeta `icons/` por si quieres añadir el acceso al menú de aplicaciones manualmente (en `~/.local/share/applications` y `~/.local/share/icons/hicolor`).
+
+Funciona tanto en **X11** como en **Wayland**. Para ejecutar el paquete `.deb` necesitas las bibliotecas gráficas habituales (`libxkbcommon0`, `libx11-6`, `libgl1`, `libegl1`; `libwayland-client0` es recomendable). En Wayland, el icono del dock y de la barra de tareas se obtiene del archivo `.desktop` instalado por el paquete (el `.deb` lo configura automáticamente).
 
 ---
 

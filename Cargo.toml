@@ -27,6 +27,10 @@ regex = { version = "1.11", features = ["std", "unicode", "perf"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita", "wayland-dlopen"] }
 
+# Incrusta el icono y los metadatos de versión en el ejecutable de Windows.
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

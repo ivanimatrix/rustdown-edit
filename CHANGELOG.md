@@ -9,6 +9,8 @@ y el versionado usa [SemVer](https://semver.org/lang/es/).
 
 ### Añadido
 
+- Icono propio de la aplicación en formato PNG multirresolución, ICO (Windows), ICNS (macOS) y iconos del tema hicolor (Linux).
+- Icono integrado en la ventana, la barra de tareas, el ejecutable y el instalador de Windows, el bundle `.dmg` de macOS y el paquete `.deb`/escritorio de Linux.
 - Flujo de GitHub Actions que compila, prueba y empaqueta instaladores para Windows, macOS (Apple Silicon e Intel) y Linux.
 - Instalador NSIS y versión portable ZIP para Windows.
 - Paquete `.dmg` para macOS y paquetes `.deb` y `.tar.gz` para Linux.

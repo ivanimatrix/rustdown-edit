@@ -22,10 +22,15 @@ DEBROOT="$DIST/deb-root"
 rm -rf "$STAGE" "$DEBROOT"
 mkdir -p "$DIST" "$STAGE"
 
-# Paquete portable .tar.gz
+# Paquete portable .tar.gz (incluye escritorio e iconos para integración opcional)
 install -m 755 "$BIN" "$STAGE/rustdown-edit"
 install -m 644 README.md CHANGELOG.md LICENSE "$STAGE/"
-tar -C "$STAGE" -czf "$TARBALL" rustdown-edit README.md CHANGELOG.md LICENSE
+install -m 644 packaging/linux/rustdown-edit.desktop "$STAGE/rustdown-edit.desktop"
+mkdir -p "$STAGE/icons"
+for size in 16 24 32 48 64 128 256 512; do
+    install -m 644 "assets/icons/${size}x${size}.png" "$STAGE/icons/${size}x${size}.png"
+done
+tar -C "$STAGE" -czf "$TARBALL" rustdown-edit README.md CHANGELOG.md LICENSE rustdown-edit.desktop icons
 
 # Paquete .deb
 mkdir -p \
@@ -39,6 +44,34 @@ install -m 644 packaging/linux/rustdown-edit.desktop \
 install -m 644 README.md "$DEBROOT/usr/share/doc/rustdown-edit/README.md"
 install -m 644 CHANGELOG.md "$DEBROOT/usr/share/doc/rustdown-edit/CHANGELOG.md"
 install -m 644 LICENSE "$DEBROOT/usr/share/doc/rustdown-edit/copyright"
+for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "assets/icons/${size}x${size}.png" \
+        "$DEBROOT/usr/share/icons/hicolor/${size}x${size}/apps/rustdown-edit.png"
+done
+
+cat > "$DEBROOT/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+cat > "$DEBROOT/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 755 "$DEBROOT/DEBIAN/postinst" "$DEBROOT/DEBIAN/postrm"
 
 cat > "$DEBROOT/DEBIAN/control" <<EOF
 Package: rustdown-edit

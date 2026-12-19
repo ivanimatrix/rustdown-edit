@@ -2865,6 +2865,7 @@ dependencies = [
  "rfd",
  "ttf-parser",
  "winit",
+ "winresource",
 ]
 
 [[package]]
@@ -4268,6 +4269,15 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "winresource"
+version = "0.1.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e287ced0f21cd11f4035fe946fd3af145f068d1acb708afd248100f89ec7432d"
+dependencies = [
+ "version_check",
+]
 
 [[package]]
 name = "winit"

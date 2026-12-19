@@ -3295,6 +3295,17 @@ mod window_frame {
     }
 
     #[test]
+    fn window_icon_is_embedded() {
+        let icon = crate::load_window_icon().expect("debe cargar el icono PNG incrustado");
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+        assert!(
+            icon.rgba.chunks_exact(4).any(|p| p[3] > 0),
+            "el icono no puede estar vacío"
+        );
+    }
+
+    #[test]
     fn frame_sets_title_with_name_and_version() {
         let ctx = egui::Context::default();
         let mut app = App::with_ctx(&ctx);

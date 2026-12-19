@@ -2,6 +2,7 @@
 Type=Application
 Name=rustdown-edit
 Comment=Editor Markdown WYSIWYG
+Icon=rustdown-edit
 Exec=rustdown-edit %F
 Terminal=false
 Categories=Office;TextEditor;Utility;
