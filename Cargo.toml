@@ -1,0 +1,34 @@
+[package]
+name = "rustdown-edit"
+version = "0.1.0"
+edition = "2021"
+description = "Editor Markdown WYSIWYG multiplataforma escrito en Rust"
+license = "MIT"
+rust-version = "1.81"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+egui = "0.31"
+pulldown-cmark = { version = "0.12", default-features = false }
+fontdb = "0.23"
+genpdf = { version = "0.2", features = ["images"] }
+docx-rs = "0.4"
+ttf-parser = "0.25"
+lopdf = "0.26"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+arboard = { version = "3.7", default-features = false }
+regex = { version = "1.11", features = ["std", "unicode", "perf"] }
+
+# Wayland: usar el marco Adwaita de winit (muestra el título y permite maximizar
+# con doble clic en la cabecera) en lugar del marco de respaldo sin título.
+# `wayland-dlopen` evita enlazar libwayland en tiempo de compilación y facilita
+# distribuir el binario en sistemas con X11 o Wayland.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita", "wayland-dlopen"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 4

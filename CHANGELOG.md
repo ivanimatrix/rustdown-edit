@@ -1,0 +1,51 @@
+# Registro de cambios
+
+Todos los cambios importantes de este proyecto se documentan en este archivo.
+
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
+y el versionado usa [SemVer](https://semver.org/lang/es/).
+
+## [Sin publicar]
+
+### Añadido
+
+- Flujo de GitHub Actions que compila, prueba y empaqueta instaladores para Windows, macOS (Apple Silicon e Intel) y Linux.
+- Instalador NSIS y versión portable ZIP para Windows.
+- Paquete `.dmg` para macOS y paquetes `.deb` y `.tar.gz` para Linux.
+- Archivo `LICENSE` (MIT) y este `CHANGELOG.md`.
+
+## [0.1.0] - 2026-12-19
+
+Primera versión pública de **rustdown-edit**.
+
+### Añadido
+
+- Editor Markdown WYSIWYG por bloques con títulos, párrafos, citas, listas anidadas, listas de tareas, líneas horizontales, código, tablas, imágenes y fórmulas.
+- Formato de caracteres: negrita, cursiva, subrayado, tachado, código, resaltado, superíndice, subíndice, color, fuente, tamaño y enlaces.
+- Pincel de formato, borrado de formato y estilos reutilizables.
+- Vistas de **Página** (A3, A4, A5, Carta y Legal; orientación y márgenes configurables) y **Web**.
+- Exportación a PDF, HTML, Word (`.docx`), texto plano y Markdown, conservando colores, fuentes, alineación y resaltado de sintaxis.
+- Tablas con operaciones de filas y columnas, alineación, ordenación, celdas editables, leyendas y numeración.
+- Edición de imágenes: texto alternativo, pie de imagen, escala, tamaño y alineación.
+- Bloques de código con resaltado de sintaxis para 27 lenguajes.
+- Búsqueda y reemplazo con expresiones regulares, distinción de mayúsculas y resaltado de coincidencias.
+- Panel de índice y navegación por encabezados.
+- Plantillas integradas (informe, carta, artículo), numeración de figuras y tablas.
+- Soporte de notas al pie, listas de tareas GFM, *front matter* y preservación de HTML y atributos desconocidos.
+- Autoguardado y recuperación de cambios sin guardar.
+- Interfaz tipo cinta con pestañas, paneles de propiedades y miniaturas, temas claro y oscuro, tres densidades, zoom y atajos de teclado personalizables.
+- Interfaz disponible en español, inglés, portugués y francés.
+- Fuentes del sistema con respaldo para otros alfabetos (CJK, árabe, hebreo, devanagari, tailandés, etc.).
+
+### Corregido
+
+- El título de la ventana muestra el nombre de la aplicación y la versión (`rustdown-edit v0.1.0`).
+- En Linux/Wayland se usa el marco Adwaita de la ventana: muestra el título y permite maximizar o restaurar con doble clic en la cabecera.
+- El autoguardado puede sobrescribir un archivo existente también en Windows.
+
+### Cambiado
+
+- Nombre oficial del proyecto y del ejecutable: `rustdown-edit`.
+
+[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.0

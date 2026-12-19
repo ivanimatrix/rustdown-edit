@@ -1,0 +1,113 @@
+name: Build y Release
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            bin: rustdown-edit
+          - os: windows-latest
+            platform: windows-x86_64
+            bin: rustdown-edit.exe
+          - os: macos-15
+            platform: macos-arm64
+            bin: rustdown-edit
+          - os: macos-15-intel
+            platform: macos-x86_64
+            bin: rustdown-edit
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Dependencias (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+
+      - name: Leer versión (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\([0-9][^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Leer versión (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verificar etiqueta
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "La etiqueta ${GITHUB_REF_NAME} no coincide con Cargo.toml (v${VERSION})." >&2
+            exit 1
+          fi
+
+      - name: Pruebas
+        run: cargo test --release
+
+      - name: Compilar
+        run: cargo build --release
+
+      - name: Crear paquetes (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash packaging/linux/package.sh "$VERSION"
+
+      - name: Crear instalador y ZIP (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
+          pwsh -File packaging/windows/package.ps1 -Version $env:VERSION
+
+      - name: Crear DMG (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash packaging/macos/package.sh "$VERSION" "${{ matrix.platform }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustdown-edit-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Publicar en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

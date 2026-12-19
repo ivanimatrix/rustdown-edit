@@ -1,0 +1,17 @@
+# Compilación
+/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# Paquetes y sistemas operativos
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

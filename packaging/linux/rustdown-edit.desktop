@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=rustdown-edit
+Comment=Editor Markdown WYSIWYG
+Exec=rustdown-edit %F
+Terminal=false
+Categories=Office;TextEditor;Utility;
+MimeType=text/markdown;text/plain;
+StartupWMClass=rustdown-edit
