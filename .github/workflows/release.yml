@@ -65,6 +65,21 @@ jobs:
             exit 1
           fi
 
+      - name: Configurar locale
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y locales
+            sudo locale-gen C.UTF-8
+            sudo locale-gen es_ES.UTF-8
+          fi
+          # Usar C.UTF-8 por defecto; español disponible si es necesario
+          export LANG=C.UTF-8
+          export LC_ALL=C.UTF-8
+          echo "LANG=$LANG" >> "$GITHUB_ENV"
+          echo "LC_ALL=$LC_ALL" >> "$GITHUB_ENV"
+
       - name: Pruebas
         run: cargo test --release
 

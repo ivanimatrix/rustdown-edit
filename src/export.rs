@@ -848,10 +848,61 @@ pub fn to_docx(
 
 // ───────────────────────────── PDF ─────────────────────────────
 
+/// Extrae la cara `index` de una colección TrueType (.ttc) como fuente sfnt
+/// autónoma.  Si los datos no son una colección, se devuelven tal cual.
+///
+/// En macOS casi todas las fuentes del sistema (Helvetica, Helvetica Neue,
+/// Menlo…) viven en colecciones .ttc con varias caras.  genpdf usa rusttype,
+/// que no sabe seleccionar una cara de una colección, así que le entregamos la
+/// cara pedida reconstruida como fuente independiente: se copia su directorio
+/// de tablas (los offsets son relativos al inicio de la cara) y tras él, una a
+/// una, las tablas que referencia.
+fn extract_face(data: &[u8], index: u32) -> Vec<u8> {
+    // Cabecera TTC: «ttcf», versión, numFonts, offsets[].
+    if data.len() < 12 || &data[0..4] != b"ttcf" {
+        return data.to_vec();
+    }
+    let word = |i: usize| -> Option<u32> {
+        data.get(i..i + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let base = match word(12 + 4 * index as usize) {
+        Some(b) => b as usize,
+        None => return data.to_vec(),
+    };
+    // Directorio de la cara: sfntVersion, numTables, … y registros de 16 bytes.
+    if data.len() < base + 12 {
+        return data.to_vec();
+    }
+    let num_tables = u16::from_be_bytes([data[base + 4], data[base + 5]]) as usize;
+    let dir_len = 12 + num_tables * 16;
+    if num_tables == 0 || data.len() < base + dir_len {
+        return data.to_vec();
+    }
+    // Reconstruye el sfnt copiando solo las tablas de esta cara.
+    let mut out = data[base..base + dir_len].to_vec();
+    for t in 0..num_tables {
+        let rec = 12 + t * 16;
+        let off = u32::from_be_bytes(out[rec + 8..rec + 12].try_into().unwrap()) as usize;
+        let len = u32::from_be_bytes(out[rec + 12..rec + 16].try_into().unwrap()) as usize;
+        let end = match off.checked_add(len) {
+            Some(e) if base + e <= data.len() => e,
+            _ => return data.to_vec(), // Colección malformada: usa los datos tal cual.
+        };
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        let new_off = out.len() as u32;
+        out.extend_from_slice(&data[base + off..base + end]);
+        out[rec + 8..rec + 12].copy_from_slice(&new_off.to_be_bytes());
+    }
+    out
+}
+
 /// Comprueba si una fuente tiene glifo para un carácter (para elegir fuentes de respaldo por alfabeto).
 struct Coverage<'a> {
     sys: &'a SysFonts,
-    data: HashMap<String, Option<Vec<u8>>>,
+    data: HashMap<String, Option<(Vec<u8>, u32)>>,
     cache: HashMap<(String, char), bool>,
 }
 
@@ -864,10 +915,10 @@ impl<'a> Coverage<'a> {
         let data = self
             .data
             .entry(family.to_string())
-            .or_insert_with(|| sys.face(family, false, false).map(|f| f.data));
+            .or_insert_with(|| sys.face(family, false, false).map(|f| (f.data, f.index)));
         let r = data
             .as_ref()
-            .and_then(|d| ttf_parser::Face::parse(d, 0).ok())
+            .and_then(|(d, i)| ttf_parser::Face::parse(d, *i).ok())
             .map(|f| f.glyph_index(c).is_some())
             .unwrap_or(false);
         self.cache.insert((family.to_string(), c), r);
@@ -895,7 +946,11 @@ pub fn to_pdf(
             let f = sys
                 .face(name, b, i)
                 .unwrap_or_else(|| sys.face(name, false, false).unwrap());
-            FontData::new(f.data, None).map_err(|e| e.to_string())
+            // En macOS las fuentes son colecciones .ttc con varias caras;
+            // extrae la cara pedida como fuente autónoma porque rusttype
+            // (vía genpdf) no admite colecciones.
+            let data = extract_face(&f.data, f.index);
+            FontData::new(data, None).map_err(|e| e.to_string())
         };
         let _ = reg;
         Some(FontFamily {

@@ -268,6 +268,33 @@ fn export_table_and_image_to_pdf_and_docx() {
     }
 }
 
+#[test]
+fn pdf_export_works_with_ttc_collections() {
+    // En macOS las fuentes del sistema (Helvetica Neue, Menlo…) son colecciones
+    // TrueType (.ttc) con varias caras.  La exportación a PDF debe incrustar
+    // la cara correcta, no fallar con error de rusttype.
+    //
+    // Este test usa SysFonts::load() que en macOS carga fuentes TTC y en Linux
+    // carga TTF.  El fix en extract_face() maneja ambos casos.
+
+    let sys = SysFonts::load();
+    if sys.sans.is_empty() {
+        // No hay fuentes disponibles en este entorno de prueba
+        eprintln!("Saltando test: no hay fuentes del sistema disponibles");
+        return;
+    }
+
+    let dir = std::env::temp_dir().join("mdedit_test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = markdown::parse("# TTC test\n\nTexto con **negrita** y *cursiva*.\n");
+    let pdf = dir.join("ttc.pdf");
+
+    // Este test debe pasar tanto en Linux con TTF como en macOS con TTC
+    export::to_pdf(&doc, &sys, &pdf, None).unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    assert!(bytes.starts_with(b"%PDF-"), "PDF generado con TTC");
+}
+
 fn cell_texts(d: &Doc) -> Vec<Vec<String>> {
     let tb = d.blocks.iter().find_map(|b| b.table.as_ref()).unwrap();
     tb.rows
@@ -1557,6 +1584,7 @@ mod outline_nav {
     fn automatic_toc_insertion_html_anchors_and_undo() {
         let ctx = egui::Context::default();
         let mut app = App::with_ctx(&ctx);
+        app.set_ui_lang_for_test(crate::i18n::Lang::Es);
         app.load_for_test("# Introducción\n\nTexto\n\n## Pasos: uno\n\n## Pasos: uno\n");
         run(&ctx, &mut app, vec![]);
         run(&ctx, &mut app, vec![]);
@@ -2347,6 +2375,7 @@ mod templates_tools {
     fn insert_templates_preserve_content_roundtrip_and_undo() {
         let ctx = egui::Context::default();
         let mut app = App::with_ctx(&ctx);
+        app.set_ui_lang_for_test(crate::i18n::Lang::Es);
         app.load_for_test("");
         assert!(app.template_for_test("tpl_report"));
         let d = app.doc_for_test();
