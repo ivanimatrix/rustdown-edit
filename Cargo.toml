@@ -1,6 +1,6 @@
 [package]
 name = "rustdown-edit"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Editor Markdown WYSIWYG multiplataforma escrito en Rust"
 license = "MIT"
@@ -15,10 +15,13 @@ genpdf = { version = "0.2", features = ["images"] }
 docx-rs = "0.4"
 ttf-parser = "0.25"
 lopdf = "0.26"
+printpdf = "0.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 arboard = { version = "3.7", default-features = false }
 regex = { version = "1.11", features = ["std", "unicode", "perf"] }
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+serde_json = "1"
 
 # Wayland: usar el marco Adwaita de winit (muestra el título y permite maximizar
 # con doble clic en la cabecera) en lugar del marco de respaldo sin título.

@@ -137,6 +137,42 @@ impl App {
         if ui.checkbox(&mut st.numbering, t(l, "numbering")).changed() {
             ch = true;
         }
+        ui.horizontal(|ui| {
+            ui.label(t(l, "header"));
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut st.header)
+                        .desired_width(ui.available_width().min(220.0))
+                        .hint_text("{page} / {pages} / {title} / {date}"),
+                )
+                .changed()
+            {
+                ch = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(t(l, "footer"));
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut st.footer)
+                        .desired_width(ui.available_width().min(220.0))
+                        .hint_text("{page} / {pages} / {title} / {date}"),
+                )
+                .changed()
+            {
+                ch = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(t(l, "skip_pages"));
+            if ui
+                .add(egui::DragValue::new(&mut st.skip_pages).range(0..=999).speed(1))
+                .on_hover_text(t(l, "hf_hint"))
+                .changed()
+            {
+                ch = true;
+            }
+        });
         if ch
             && (st.page != self.doc.settings.page
                 || st.landscape != self.doc.settings.landscape
@@ -145,7 +181,10 @@ impl App {
                 || st.font != self.doc.settings.font
                 || st.size != self.doc.settings.size
                 || st.lang != self.doc.settings.lang
-                || st.numbering != self.doc.settings.numbering)
+                || st.numbering != self.doc.settings.numbering
+                || st.header != self.doc.settings.header
+                || st.footer != self.doc.settings.footer
+                || st.skip_pages != self.doc.settings.skip_pages)
         {
             self.begin_change(false);
             self.doc.settings = st;

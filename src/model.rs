@@ -562,6 +562,12 @@ pub struct Settings {
     pub lang: String,
     /// Numeración automática de leyendas de figuras y tablas (Fase 6).
     pub numbering: bool,
+    /// Texto de la cabecera de página (admite `{page}`, `{pages}`, `{title}`, `{date}`).
+    pub header: String,
+    /// Texto del pie de página (admite `{page}`, `{pages}`, `{title}`, `{date}`).
+    pub footer: String,
+    /// Número de primeras páginas sin cabecera ni pie (0 = todas las páginas).
+    pub skip_pages: u32,
     /// Líneas desconocidas o comentarios del Front Matter, preservadas tal cual.
     pub front_extra: Vec<String>,
 }
@@ -577,6 +583,9 @@ impl Default for Settings {
             size: 12.0,
             lang: "es".into(),
             numbering: false,
+            header: String::new(),
+            footer: String::new(),
+            skip_pages: 0,
             front_extra: vec![],
         }
     }

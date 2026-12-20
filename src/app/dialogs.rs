@@ -209,7 +209,31 @@ impl App {
                             ui.end_row();
                             ui.checkbox(&mut st.numbering, t(l, "numbering"));
                             ui.end_row();
+                            ui.label(t(l, "header"));
+                            ui.add(
+                                TextEdit::singleline(&mut st.header)
+                                    .desired_width(260.0)
+                                    .hint_text("{page} / {pages} / {title} / {date}"),
+                            );
+                            ui.end_row();
+                            ui.label(t(l, "footer"));
+                            ui.add(
+                                TextEdit::singleline(&mut st.footer)
+                                    .desired_width(260.0)
+                                    .hint_text("{page} / {pages} / {title} / {date}"),
+                            );
+                            ui.end_row();
+                            ui.label(t(l, "skip_pages"));
+                            ui.add(
+                                egui::DragValue::new(&mut st.skip_pages)
+                                    .range(0..=999)
+                                    .speed(1),
+                            )
+                            .on_hover_text(t(l, "hf_hint"));
+                            ui.end_row();
                         });
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(t(l, "hf_hint")).weak().small());
                 });
             if st.page != self.doc.settings.page
                 || st.landscape != self.doc.settings.landscape
@@ -219,6 +243,9 @@ impl App {
                 || st.size != self.doc.settings.size
                 || st.lang != self.doc.settings.lang
                 || st.numbering != self.doc.settings.numbering
+                || st.header != self.doc.settings.header
+                || st.footer != self.doc.settings.footer
+                || st.skip_pages != self.doc.settings.skip_pages
             {
                 self.begin_change(false);
                 self.doc.settings = st;
@@ -794,6 +821,104 @@ impl App {
                 self.show_shortcuts = false;
                 self.shortcut_capture = None;
             }
+        }
+        self.update_dialog(ctx);
+    }
+
+    /// Diálogo de actualizaciones (comprobación manual/automática).
+    pub(super) fn update_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_update_dialog {
+            return;
+        }
+        let l = self.lang;
+        let mut open = true;
+        let mut close = false;
+        let mut check_again = false;
+        let mut open_url: Option<String> = None;
+        egui::Window::new(t(l, "update_title"))
+            .frame(modal_frame(self.theme))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_min_width(380.0);
+                match &self.update_state {
+                    UpdateUi::Idle => {
+                        ui.label(t(l, "update_check"));
+                    }
+                    UpdateUi::Checking => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(t(l, "update_checking"));
+                        });
+                    }
+                    UpdateUi::UpToDate(latest) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} (v{})",
+                                t(l, "update_up_to_date"),
+                                latest
+                            ))
+                            .strong(),
+                        );
+                    }
+                    UpdateUi::Available { current, release } => {
+                        ui.label(
+                            RichText::new(format!(
+                                "{}: v{}",
+                                t(l, "update_available_title"),
+                                release.version
+                            ))
+                            .strong(),
+                        );
+                        ui.label(format!(
+                            "{}: v{} · {}: v{}",
+                            t(l, "update_current"),
+                            current,
+                            t(l, "update_latest"),
+                            release.version
+                        ));
+                        if !release.notes.is_empty() {
+                            ui.add_space(6.0);
+                            egui::ScrollArea::vertical()
+                                .max_height(180.0)
+                                .show(ui, |ui| {
+                                    ui.label(&release.notes);
+                                });
+                        }
+                        ui.add_space(6.0);
+                        if ui.button(t(l, "update_open_release")).clicked() {
+                            open_url = Some(release.url.clone());
+                        }
+                    }
+                    UpdateUi::Failed(e) => {
+                        ui.label(format!("{}: {e}", t(l, "update_failed")));
+                    }
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let checking = matches!(self.update_state, UpdateUi::Checking);
+                    if ui
+                        .add_enabled(!checking, egui::Button::new(t(l, "update_check_again")))
+                        .clicked()
+                    {
+                        check_again = true;
+                    }
+                    if ui.button(t(l, "update_close")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if let Some(url) = open_url {
+            if let Err(e) = crate::update::open_url(&url) {
+                self.status = format!("{}: {e}", t(l, "error"));
+            }
+        }
+        if check_again {
+            self.start_update_check(ctx);
+        }
+        if close || !open {
+            self.show_update_dialog = false;
         }
     }
 }

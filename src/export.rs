@@ -204,6 +204,71 @@ fn code_html(lang: &str, text: &str) -> String {
         .collect()
 }
 
+/// Escapa un texto para usarlo dentro de una cadena CSS.
+fn css_escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\A "),
+            '\r' => {}
+            c if c.is_control() => out.push_str(&format!("\\{:x} ", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Expresión CSS `content` para una cabecera/pie: intercala texto literal con
+/// los contadores `counter(page)` y `counter(pages)`.
+fn css_page_content(template: &str, title: &str, date: &str) -> String {
+    let mut parts: Vec<String> = vec![];
+    let mut lit = String::new();
+    let mut rest = template;
+    while let Some(i) = rest.find('{') {
+        lit.push_str(&rest[..i]);
+        let after = &rest[i..];
+        let (token, len) = if after.starts_with("{page}") {
+            ("page", 6)
+        } else if after.starts_with("{pages}") {
+            ("pages", 7)
+        } else if after.starts_with("{title}") {
+            ("title", 7)
+        } else if after.starts_with("{date}") {
+            ("date", 6)
+        } else {
+            ("", 0)
+        };
+        if len == 0 {
+            lit.push('{');
+            rest = &after[1..];
+            continue;
+        }
+        if !lit.is_empty() {
+            parts.push(format!("\"{}\"", css_escape(&lit)));
+            lit.clear();
+        }
+        match token {
+            "page" => parts.push("counter(page)".into()),
+            "pages" => parts.push("counter(pages)".into()),
+            "title" => lit.push_str(title),
+            "date" => lit.push_str(date),
+            _ => {}
+        }
+        rest = &after[len..];
+    }
+    lit.push_str(rest);
+    if !lit.is_empty() {
+        parts.push(format!("\"{}\"", css_escape(&lit)));
+    }
+    if parts.is_empty() {
+        "\"\"".into()
+    } else {
+        parts.join(" ")
+    }
+}
+
 fn align_css(a: Align) -> &'static str {
     match a {
         Align::Left => "left",
@@ -220,18 +285,90 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     } else {
         format!("'{}', system-ui, sans-serif", st.font.replace('\'', ""))
     };
+    let doc_title = title_of(doc);
+    let date = crate::header_footer::today_iso();
+    let has_header = !st.header.trim().is_empty();
+    let has_footer = !st.footer.trim().is_empty();
+    // Cabecera/pie para impresión mediante cajas de margen de CSS Paged Media.
+    let hf_css = if st.has_header_footer() {
+        let mut r = String::from("@page {\n");
+        if has_header {
+            r += &format!(
+                "  @top-center {{ content: {}; font-family: {font}; font-size: 9pt; color: #666; }}\n",
+                css_page_content(&st.header, &doc_title, &date)
+            );
+        }
+        if has_footer {
+            r += &format!(
+                "  @bottom-center {{ content: {}; font-family: {font}; font-size: 9pt; color: #666; }}\n",
+                css_page_content(&st.footer, &doc_title, &date)
+            );
+        }
+        r += "}\n";
+        // Omitir las primeras N páginas. `:first` es estándar; `:nth()` es la
+        // sintaxis de GCPM que admiten algunos motores de impresión.
+        if st.skip_pages > 0 {
+            for i in 1..=(st.skip_pages.min(999) as usize) {
+                let sel = if i == 1 {
+                    "@page :first".to_string()
+                } else {
+                    format!("@page :nth({i})")
+                };
+                r += &format!("{sel} {{");
+                if has_header {
+                    r += " @top-center { content: none; }";
+                }
+                if has_footer {
+                    r += " @bottom-center { content: none; }";
+                }
+                r += " }\n";
+            }
+        }
+        r
+    } else {
+        String::new()
+    };
     let css = if st.mode == ViewMode::Page {
         format!(
             "@page {{ size: {w}mm {h}mm; margin: {m}mm }}\n\
              body {{ margin:0; background:#e6e8ec }}\n\
              .page {{ box-sizing:border-box; width:{w}mm; min-height:{h}mm; margin:16px auto; padding:{m}mm; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.25) }}\n\
-             @media print {{ body {{ background:none }} .page {{ width:auto; min-height:0; margin:0; padding:0; box-shadow:none }} }}",
-            w = crate::markdown::trim_f(w), h = crate::markdown::trim_f(h), m = crate::markdown::trim_f(st.margin_mm)
+             @media print {{ body {{ background:none }} .page {{ width:auto; min-height:0; margin:0; padding:0; box-shadow:none }} .doc-header,.doc-footer {{ display:none }} }}\n{hf_css}",
+            w = crate::markdown::trim_f(w), h = crate::markdown::trim_f(h), m = crate::markdown::trim_f(st.margin_mm), hf_css = hf_css
         )
     } else {
-        "body { margin:0 } .page { max-width:860px; margin:0 auto; padding:32px 24px }\n@media print { .page { max-width:none; padding:0 } }".to_string()
+        format!(
+            "body {{ margin:0 }} .page {{ max-width:860px; margin:0 auto; padding:32px 24px }}\n@media print {{ .page {{ max-width:none; padding:0 }} .doc-header,.doc-footer {{ display:none }} }}\n{hf_css}"
+        )
     };
     let mono = "ui-monospace, Consolas, Menlo, 'Courier New', monospace";
+    // Cabecera/pie visibles en pantalla (la página 1 se omite si skip_pages > 0).
+    let screen_header = if has_header && st.skip_pages == 0 {
+        let text = html_esc(&crate::header_footer::expand(
+            &st.header,
+            1,
+            1,
+            &doc_title,
+            &date,
+        ))
+        .replace('\n', "<br>");
+        format!("<header class=\"doc-header\">{text}</header>\n")
+    } else {
+        String::new()
+    };
+    let screen_footer = if has_footer && st.skip_pages == 0 {
+        let text = html_esc(&crate::header_footer::expand(
+            &st.footer,
+            1,
+            1,
+            &doc_title,
+            &date,
+        ))
+        .replace('\n', "<br>");
+        format!("<footer class=\"doc-footer\">{text}</footer>\n")
+    } else {
+        String::new()
+    };
     let mut o = format!(
         "<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<style>\n{css}\n\
          .page {{ font-family:{font}; font-size:{size}pt; line-height:1.5; color:#111; overflow-wrap:anywhere }}\n\
@@ -243,8 +380,10 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
          .page hr {{ border:0; border-top:1px solid #999; margin:1em 0 }} .page li {{ margin:.15em 0 }}\n\
          .page table {{ border-collapse:collapse; margin:.6em 0; max-width:100% }} .page th,.page td {{ border:1px solid #888; padding:.3em .6em; vertical-align:top }} .page th {{ background:#f0f1f3 }}\n\
          .page figure {{ margin:.8em 0 }} .page figure img {{ max-width:100%; height:auto }} .page figcaption {{ font-size:.85em; color:#555; margin-top:.3em }}\n\
-         </style>\n</head>\n<body>\n<div class=\"page\">\n",
-        lang = html_esc(&st.lang), title = html_esc(&title_of(doc)), css = css, font = font, size = crate::markdown::trim_f(st.size), mono = mono
+         .page .doc-header {{ text-align:center; font-size:.75em; color:#555; margin-bottom:1em; padding-bottom:.3em; border-bottom:1px solid #ddd }}\n\
+         .page .doc-footer {{ text-align:center; font-size:.75em; color:#555; margin-top:1.5em; padding-top:.3em; border-top:1px solid #ddd }}\n\
+         </style>\n</head>\n<body>\n<div class=\"page\">\n{screen_header}",
+        lang = html_esc(&st.lang), title = html_esc(&doc_title), css = css, font = font, size = crate::markdown::trim_f(st.size), mono = mono, screen_header = screen_header
     );
     let mut lists: Vec<bool> = vec![];
     let mut in_quote = false;
@@ -464,11 +603,12 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     if in_quote {
         o.push_str("</blockquote>\n");
     }
+    o.push_str(&screen_footer);
     o.push_str("</div>\n</body>\n</html>\n");
     o
 }
 
-fn title_of(doc: &Doc) -> String {
+pub(crate) fn title_of(doc: &Doc) -> String {
     doc.blocks
         .iter()
         .find(|b| matches!(b.kind, Kind::Heading(_)) && !b.text.is_empty())
@@ -526,6 +666,84 @@ pub fn to_text(doc: &Doc) -> String {
 
 // ───────────────────────────── DOCX ─────────────────────────────
 
+/// Run de texto con el estilo visual de cabecera/pie (9 pt, gris).
+fn docx_hf_text_run(text: &str) -> docx_rs::Run {
+    use docx_rs::Run;
+    Run::new().add_text(text).size(18).color("666666")
+}
+
+/// Campo complejo de Word (PAGE, NUMPAGES) con resultado en caché «1».
+fn docx_hf_field_runs(instr: &str) -> Vec<docx_rs::Run> {
+    use docx_rs::{FieldCharType, InstrText, Run};
+    vec![
+        Run::new().add_field_char(FieldCharType::Begin, true),
+        Run::new().add_instr_text(InstrText::Unsupported(instr.to_string())),
+        Run::new().add_field_char(FieldCharType::Separate, false),
+        docx_hf_text_run("1"),
+        Run::new().add_field_char(FieldCharType::End, false),
+    ]
+}
+
+/// Convierte una plantilla de cabecera/pie en runs de Word con campos PAGE/NUMPAGES.
+fn docx_hf_runs(template: &str, title: &str, date: &str) -> Vec<docx_rs::Run> {
+    use crate::header_footer::Token;
+    let mut runs = vec![];
+    for tok in crate::header_footer::tokens(template) {
+        match tok {
+            Token::Text(s) => runs.push(docx_hf_text_run(s)),
+            Token::Page => runs.extend(docx_hf_field_runs(" PAGE ")),
+            Token::Pages => runs.extend(docx_hf_field_runs(" NUMPAGES ")),
+            Token::Title => runs.push(docx_hf_text_run(title)),
+            Token::Date => runs.push(docx_hf_text_run(date)),
+        }
+    }
+    runs
+}
+
+/// Escapa un texto para incluirlo entre comillas en una instrucción de campo de Word.
+fn docx_field_quote(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' | '\r' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Párrafo de cabecera/pie. Con `skip_pages > 1` envuelve el contenido en un
+/// campo condicional `IF { PAGE } > N` para omitir las primeras páginas.
+fn docx_hf_paragraph(template: &str, title: &str, date: &str, skip_pages: u32) -> docx_rs::Paragraph {
+    use docx_rs::{AlignmentType, FieldCharType, InstrText, Paragraph, Run};
+    let mut p = Paragraph::new().align(AlignmentType::Center);
+    if skip_pages > 1 {
+        p = p.add_run(Run::new().add_field_char(FieldCharType::Begin, true));
+        p = p.add_run(Run::new().add_instr_text(InstrText::Unsupported(" IF ".into())));
+        for r in docx_hf_field_runs(" PAGE ") {
+            p = p.add_run(r);
+        }
+        let cond = format!(
+            " > {} \"{}\" \"\" ",
+            skip_pages,
+            docx_field_quote(template)
+        );
+        p = p.add_run(Run::new().add_instr_text(InstrText::Unsupported(cond)));
+        p = p.add_run(Run::new().add_field_char(FieldCharType::Separate, false));
+        for r in docx_hf_runs(template, title, date) {
+            p = p.add_run(r);
+        }
+        p = p.add_run(Run::new().add_field_char(FieldCharType::End, false));
+    } else {
+        for r in docx_hf_runs(template, title, date) {
+            p = p.add_run(r);
+        }
+    }
+    p
+}
+
 pub fn to_docx(
     doc: &Doc,
     sys: Option<&SysFonts>,
@@ -538,6 +756,7 @@ pub fn to_docx(
     let tw = (w * 56.6929) as u32;
     let th = (h * 56.6929) as u32;
     let m = (st.margin_mm * 56.6929) as i32;
+    let hf_off = ((st.margin_mm * 0.35).clamp(4.0, 12.0) * 56.6929) as i32;
     let base = default_font(doc, sys).to_string();
     let mono = sys
         .map(|s| s.mono.clone())
@@ -545,7 +764,15 @@ pub fn to_docx(
         .unwrap_or_else(|| "Courier New".into());
     let mut d = Docx::new()
         .page_size(tw, th)
-        .page_margin(PageMargin::new().top(m).bottom(m).left(m).right(m));
+        .page_margin(
+            PageMargin::new()
+                .top(m)
+                .bottom(m)
+                .left(m)
+                .right(m)
+                .header(hf_off)
+                .footer(hf_off),
+        );
     if st.landscape {
         d = d.page_orient(PageOrientationType::Landscape);
     }
@@ -842,6 +1069,53 @@ pub fn to_docx(
         }
         d = d.add_paragraph(p);
     }
+    // Cabecera y pie de página.
+    let has_header = !st.header.trim().is_empty();
+    let has_footer = !st.footer.trim().is_empty();
+    if has_header || has_footer {
+        let doc_title = title_of(doc);
+        let date = crate::header_footer::today_iso();
+        let header = if has_header {
+            Some(
+                Header::new().add_paragraph(docx_hf_paragraph(
+                    &st.header,
+                    &doc_title,
+                    &date,
+                    st.skip_pages,
+                )),
+            )
+        } else {
+            None
+        };
+        let footer = if has_footer {
+            Some(
+                Footer::new().add_paragraph(docx_hf_paragraph(
+                    &st.footer,
+                    &doc_title,
+                    &date,
+                    st.skip_pages,
+                )),
+            )
+        } else {
+            None
+        };
+        if st.skip_pages == 1 {
+            // Primera página distinta con cabecera/pie vacíos.
+            if let Some(h) = header {
+                d = d.first_header(Header::new()).header(h);
+            }
+            if let Some(f) = footer {
+                d = d.first_footer(Footer::new()).footer(f);
+            }
+        } else {
+            if let Some(h) = header {
+                d = d.header(h);
+            }
+            if let Some(f) = footer {
+                d = d.footer(f);
+            }
+        }
+    }
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     d.build().pack(file).map_err(|e| e.to_string())
 }
@@ -939,12 +1213,120 @@ impl<'a> Coverage<'a> {
     }
 }
 
+/// Decorador de página para PDF: aplica márgenes y dibuja cabecera/pie en
+/// el espacio de margen, omitiendo las primeras `skip_pages` páginas.
+struct PdfHeaderFooter {
+    header: String,
+    footer: String,
+    skip_pages: u32,
+    margin_mm: f64,
+    title: String,
+    date: String,
+    total_pages: Option<usize>,
+    page: usize,
+    seen: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl genpdf::PageDecorator for PdfHeaderFooter {
+    fn decorate_page<'a>(
+        &mut self,
+        context: &genpdf::Context,
+        mut area: genpdf::render::Area<'a>,
+        style: genpdf::style::Style,
+    ) -> Result<genpdf::render::Area<'a>, genpdf::error::Error> {
+        use genpdf::style::Color;
+        use genpdf::Position;
+        self.page += 1;
+        self.seen.set(self.page);
+        let page = self.page;
+        if crate::header_footer::visible_on_page(page, self.skip_pages) {
+            let full = area.clone();
+            let size = full.size();
+            let w: f64 = Into::<printpdf::Mm>::into(size.width).0;
+            let h: f64 = Into::<printpdf::Mm>::into(size.height).0;
+            let mut hf_style = style.clone();
+            hf_style.set_font_size(9);
+            hf_style.set_color(Color::Rgb(102, 102, 102));
+            let edge = (self.margin_mm * 0.35).clamp(2.0, 12.0);
+            let line_h = 4.2_f64;
+            let pages = self.total_pages.unwrap_or(0);
+            let mut draw = |text: &str, mut y: f64| -> Result<(), genpdf::error::Error> {
+                for line in text.lines() {
+                    if !line.is_empty() {
+                        let font = hf_style.font(&context.font_cache);
+                        let tw: f64 =
+                            Into::<printpdf::Mm>::into(font.str_width(&context.font_cache, line, 9)).0;
+                        let x = ((w - tw) / 2.0).max(0.0);
+                        full.print_str(
+                            &context.font_cache,
+                            Position::new(x, y),
+                            hf_style.clone(),
+                            line,
+                        )?;
+                    }
+                    y += line_h;
+                }
+                Ok(())
+            };
+            if !self.header.trim().is_empty() {
+                let t = crate::header_footer::expand(
+                    &self.header,
+                    page,
+                    pages,
+                    &self.title,
+                    &self.date,
+                );
+                draw(&t, edge)?;
+            }
+            if !self.footer.trim().is_empty() {
+                let t = crate::header_footer::expand(
+                    &self.footer,
+                    page,
+                    pages,
+                    &self.title,
+                    &self.date,
+                );
+                let lines = t.lines().count().max(1);
+                let y = (h - edge - line_h * lines as f64).max(0.0);
+                draw(&t, y)?;
+            }
+        }
+        area.add_margins(genpdf::Margins::all(self.margin_mm));
+        Ok(area)
+    }
+}
+
 pub fn to_pdf(
     doc: &Doc,
     sys: &SysFonts,
     path: &Path,
     img_base: Option<&Path>,
 ) -> Result<(), String> {
+    let st = &doc.settings;
+    let needs_pages = st.has_header_footer() && st.header_footer_needs_page_count();
+    let (mut bytes, count) = render_pdf_once(doc, sys, img_base, None)?;
+    if needs_pages && count > 0 {
+        if let Ok((bytes2, count2)) = render_pdf_once(doc, sys, img_base, Some(count)) {
+            if count2 == count {
+                bytes = bytes2;
+            }
+        }
+    }
+    std::fs::write(path, &bytes).map_err(|e| e.to_string())?;
+    // genpdf no comprime los flujos: lo hacemos nosotros (los PDF pesan ~3x menos).
+    if let Ok(mut d) = lopdf::Document::load(path) {
+        d.compress();
+        let _ = d.save(path);
+    }
+    Ok(())
+}
+
+fn render_pdf_once(
+    doc: &Doc,
+    sys: &SysFonts,
+    img_base: Option<&Path>,
+    total_pages: Option<usize>,
+) -> Result<(Vec<u8>, usize), String> {
     use genpdf::elements as el;
     use genpdf::fonts::{self, FontData, FontFamily};
     use genpdf::style::{Color, Style};
@@ -995,9 +1377,24 @@ pub fn to_pdf(
     pdf.set_paper_size(Size::new(w as f64, h as f64));
     pdf.set_font_size(st.size.round() as u8);
     pdf.set_line_spacing(1.25);
-    let mut deco = SimplePageDecorator::new();
-    deco.set_margins(Margins::all(st.margin_mm as f64));
-    pdf.set_page_decorator(deco);
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    if st.has_header_footer() {
+        pdf.set_page_decorator(PdfHeaderFooter {
+            header: st.header.clone(),
+            footer: st.footer.clone(),
+            skip_pages: st.skip_pages,
+            margin_mm: st.margin_mm as f64,
+            title: title_of(doc),
+            date: crate::header_footer::today_iso(),
+            total_pages,
+            page: 0,
+            seen: seen.clone(),
+        });
+    } else {
+        let mut deco = SimplePageDecorator::new();
+        deco.set_margins(Margins::all(st.margin_mm as f64));
+        pdf.set_page_decorator(deco);
+    }
 
     let fallbacks = sys.fallbacks();
     let mut cov = Coverage {
@@ -1355,11 +1752,7 @@ pub fn to_pdf(
             }
         }
     }
-    pdf.render_to_file(path).map_err(|e| e.to_string())?;
-    // genpdf no comprime los flujos: lo hacemos nosotros (los PDF pesan ~3x menos).
-    if let Ok(mut d) = lopdf::Document::load(path) {
-        d.compress();
-        let _ = d.save(path);
-    }
-    Ok(())
+    let mut buf = Vec::new();
+    pdf.render(&mut buf).map_err(|e| e.to_string())?;
+    Ok((buf, seen.get()))
 }

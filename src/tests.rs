@@ -3413,8 +3413,8 @@ mod window_frame {
     #[test]
     fn app_title_includes_name_and_version() {
         assert_eq!(APP_NAME, "rustdown-edit");
-        assert_eq!(APP_VERSION, "0.1.1");
-        assert_eq!(APP_TITLE, "rustdown-edit v0.1.1");
+        assert_eq!(APP_VERSION, "0.1.2");
+        assert_eq!(APP_TITLE, "rustdown-edit v0.1.2");
     }
 
     #[test]
@@ -3444,7 +3444,7 @@ mod window_frame {
         });
         let title = title.expect("debe fijar el título de la ventana");
         assert!(
-            title.contains("rustdown-edit v0.1.1"),
+            title.contains("rustdown-edit v0.1.2"),
             "título sin nombre/versión: {title:?}"
         );
     }
@@ -3479,5 +3479,146 @@ mod window_frame {
                 .any(|c| matches!(c, ViewportCommand::Maximized(true))),
             "el doble clic en la barra debe pedir maximizar: {cmds:?}"
         );
+    }
+}
+
+mod header_footer_export {
+    use crate::{export, markdown, model::*, sysfonts::SysFonts};
+
+    fn doc_with_pages(header: &str, footer: &str, skip_pages: u32) -> Doc {
+        let mut d = markdown::parse("# Informe de prueba\n\nPrimer párrafo.\n");
+        d.settings.header = header.to_string();
+        d.settings.footer = footer.to_string();
+        d.settings.skip_pages = skip_pages;
+        for i in 0..120 {
+            d.blocks.push(Block::from_text(
+                Kind::Para,
+                &format!("Párrafo {i} con suficiente texto para ocupar varias páginas del documento de prueba."),
+            ));
+        }
+        d
+    }
+
+    #[test]
+    fn front_matter_header_footer_roundtrip() {
+        let src = "---\nheader: \"Informe \\\"Q1\\\": {title} — {page}/{pages}\"\nfooter: \"Pie con \\\\ y salto\\nlinea\"\nskip_pages: 2\n---\n\nHola\n";
+        let d = markdown::parse(src);
+        assert_eq!(d.settings.header, "Informe \"Q1\": {title} — {page}/{pages}");
+        assert_eq!(d.settings.footer, "Pie con \\ y salto\nlinea");
+        assert_eq!(d.settings.skip_pages, 2);
+        let out = markdown::serialize(&d);
+        assert!(out.contains("header: \"Informe \\\"Q1\\\": {title} — {page}/{pages}\"\n"), "{out}");
+        assert!(out.contains("footer: \"Pie con \\\\ y salto\\nlinea\"\n"), "{out}");
+        assert!(out.contains("skip_pages: 2\n"), "{out}");
+        let d2 = markdown::parse(&out);
+        assert_eq!(d2.settings.header, d.settings.header);
+        assert_eq!(d2.settings.footer, d.settings.footer);
+        assert_eq!(d2.settings.skip_pages, d.settings.skip_pages);
+        assert_eq!(markdown::serialize(&d2), out);
+        // Valores por defecto: todas las páginas, sin cabecera ni pie
+        let plain = markdown::parse("# Solo\n");
+        assert!(plain.settings.header.is_empty());
+        assert!(plain.settings.footer.is_empty());
+        assert_eq!(plain.settings.skip_pages, 0);
+    }
+
+    #[test]
+    fn html_header_footer_placeholders_and_skip() {
+        let mut d = markdown::parse("# Título\n\nTexto\n");
+        d.settings.header = "Cabecera {title}".into();
+        d.settings.footer = "Pie {page}/{pages} <ok>".into();
+        let html = export::to_html(&d, None);
+        assert!(html.contains("@top-center { content: \"Cabecera \" \"Título\";"), "{html}");
+        assert!(html.contains("counter(page)"), "{html}");
+        assert!(html.contains("counter(pages)"), "{html}");
+        assert!(html.contains("<header class=\"doc-header\">Cabecera Título</header>"), "{html}");
+        assert!(html.contains("<footer class=\"doc-footer\">Pie 1/1 &lt;ok&gt;</footer>"), "{html}");
+
+        d.settings.skip_pages = 2;
+        let html2 = export::to_html(&d, None);
+        assert!(html2.contains("@page :first {"), "{html2}");
+        assert!(html2.contains("@page :nth(2) {"), "{html2}");
+        assert!(!html2.contains("<header class=\"doc-header\">"), "{html2}");
+        assert!(!html2.contains("<footer class=\"doc-footer\">"), "{html2}");
+    }
+
+    #[test]
+    fn docx_header_footer_fields_and_skip_modes() {
+        let sys = SysFonts::load();
+        let dir = std::env::temp_dir().join("mdedit_test");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut d = markdown::parse("# Título\n\nTexto\n");
+        d.settings.header = "Cab {page} de {pages} — {title}".into();
+        d.settings.footer = "Pie {date}".into();
+        let p0 = dir.join("hf0.docx");
+        export::to_docx(&d, Some(&sys), &p0, None).unwrap();
+        let parsed = docx_rs::read_docx(&std::fs::read(&p0).unwrap()).unwrap();
+        let sp = &parsed.document.section_property;
+        let h = format!("{:?}", sp.header);
+        assert!(h.contains("Cab "), "{h}");
+        assert!(h.contains("PAGE"), "{h}");
+        assert!(h.contains("NUMPAGES"), "{h}");
+        assert!(h.contains("Título"), "{h}");
+        assert!(format!("{:?}", sp.footer).contains("Pie "), "{:?}", sp.footer);
+        assert!(!sp.title_pg);
+
+        // Omitir la primera página: titlePg + cabecera/pie de primera página vacíos
+        d.settings.skip_pages = 1;
+        let p1 = dir.join("hf1.docx");
+        export::to_docx(&d, Some(&sys), &p1, None).unwrap();
+        let parsed1 = docx_rs::read_docx(&std::fs::read(&p1).unwrap()).unwrap();
+        let sp1 = &parsed1.document.section_property;
+        assert!(sp1.title_pg);
+        assert!(sp1.first_header.is_some());
+        assert!(sp1.first_footer.is_some());
+        assert!(format!("{:?}", sp1.first_header).contains("children: []"), "{:?}", sp1.first_header);
+        assert!(format!("{:?}", sp1.header).contains("Cab "), "{:?}", sp1.header);
+
+        // Omitir varias páginas: campo condicional IF PAGE > N
+        d.settings.skip_pages = 2;
+        let p2 = dir.join("hf2.docx");
+        export::to_docx(&d, Some(&sys), &p2, None).unwrap();
+        let parsed2 = docx_rs::read_docx(&std::fs::read(&p2).unwrap()).unwrap();
+        let h2 = format!("{:?}", parsed2.document.section_property.header);
+        assert!(h2.contains(" IF "), "{h2}");
+        assert!(h2.contains(" > 2 "), "{h2}");
+    }
+
+    #[test]
+    fn pdf_header_footer_and_page_count_placeholders() {
+        let sys = SysFonts::load();
+        if sys.sans.is_empty() {
+            return;
+        }
+        let dir = std::env::temp_dir().join("mdedit_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let plain = doc_with_pages("", "", 0);
+        let p_plain = dir.join("hf_plain.pdf");
+        export::to_pdf(&plain, &sys, &p_plain, None).unwrap();
+        let plain_pages = lopdf::Document::load(&p_plain).unwrap().get_pages().len();
+        assert!(plain_pages >= 2, "el documento de prueba debe ocupar varias páginas: {plain_pages}");
+
+        let with_hf = doc_with_pages(
+            "Cabecera {page} de {pages} — {title}",
+            "Pie de página {date}",
+            0,
+        );
+        let p_hf = dir.join("hf_all.pdf");
+        export::to_pdf(&with_hf, &sys, &p_hf, None).unwrap();
+        let bytes_hf = std::fs::read(&p_hf).unwrap();
+        assert!(bytes_hf.starts_with(b"%PDF-"));
+        let doc_hf = lopdf::Document::load(&p_hf).unwrap();
+        assert_eq!(doc_hf.get_pages().len(), plain_pages, "dos pasadas conservan las páginas");
+
+        let mut skip = with_hf.clone();
+        skip.settings.skip_pages = 1;
+        let p_skip = dir.join("hf_skip.pdf");
+        export::to_pdf(&skip, &sys, &p_skip, None).unwrap();
+        let bytes_skip = std::fs::read(&p_skip).unwrap();
+        assert!(bytes_skip.starts_with(b"%PDF-"));
+        assert_eq!(lopdf::Document::load(&p_skip).unwrap().get_pages().len(), plain_pages);
+        assert_ne!(bytes_hf, bytes_skip, "omitir la primera página cambia el PDF");
+        assert_ne!(std::fs::read(&p_plain).unwrap(), bytes_hf, "la cabecera/pie se dibuja en el PDF");
     }
 }

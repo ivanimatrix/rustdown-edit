@@ -11,6 +11,7 @@ mod outline;
 mod panels;
 mod ribbon;
 mod tools;
+mod update_ui;
 
 #[cfg(test)]
 pub(crate) use find::FindMatch;
@@ -125,6 +126,15 @@ pub struct App {
     show_shortcuts: bool,
     /// Pestaña activa del diálogo de preferencias.
     settings_tab: dialogs::SettingsTab,
+    /// Estado de la comprobación de actualizaciones.
+    pub(super) update_state: UpdateUi,
+    /// Canal de la comprobación en segundo plano.
+    pub(super) update_rx:
+        Option<std::sync::mpsc::Receiver<Result<crate::update::CheckResult, String>>>,
+    /// Diálogo de actualizaciones visible.
+    pub(super) show_update_dialog: bool,
+    /// La comprobación automática al inicio ya se lanzó.
+    update_auto_started: bool,
     #[cfg(test)]
     /// (solo pruebas) rect del campo de tamaño en el panel de propiedades.
     pub(crate) dbg_size_rect: Option<egui::Rect>,
@@ -137,6 +147,19 @@ pub struct App {
     #[cfg(test)]
     /// (solo pruebas) ítems del desplegable de tamaño de la cinta: (pt, rect).
     pub(crate) dbg_ribbon_size_items: Vec<(u8, egui::Rect)>,
+}
+
+/// Estado visible de la comprobación de actualizaciones.
+#[derive(Clone, Debug)]
+pub(super) enum UpdateUi {
+    Idle,
+    Checking,
+    UpToDate(String),
+    Available {
+        current: String,
+        release: crate::update::ReleaseInfo,
+    },
+    Failed(String),
 }
 
 impl App {
@@ -227,6 +250,10 @@ impl App {
             shortcut_capture: None,
             show_shortcuts: false,
             settings_tab: dialogs::SettingsTab::default(),
+            update_state: UpdateUi::Idle,
+            update_rx: None,
+            show_update_dialog: false,
+            update_auto_started: false,
             #[cfg(test)]
             dbg_size_rect: None,
             #[cfg(test)]
@@ -590,6 +617,7 @@ impl App {
         self.apply_ui_style(ctx);
         self.fm.begin_frame();
         self.now = ctx.input(|i| i.time);
+        self.update_tick(ctx);
         if ctx.input(|i| i.viewport().close_requested()) && self.dirty && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm = Some(Deferred::Quit);

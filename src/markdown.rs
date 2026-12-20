@@ -11,6 +11,61 @@ use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagE
 
 // ───────────────────────────── Front matter ─────────────────────────────
 
+/// Deshace el escapado de una cadena entrecomillada del front matter.
+fn fm_unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Interpreta el valor de una clave de texto del front matter (con o sin comillas).
+fn parse_fm_text(raw: &str) -> String {
+    let v = raw.trim();
+    if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
+        fm_unescape(&v[1..v.len() - 1])
+    } else if v.len() >= 2 && v.starts_with('\'') && v.ends_with('\'') {
+        v[1..v.len() - 1].replace("''", "'")
+    } else {
+        v.to_string()
+    }
+}
+
+/// Entrecomilla y escapa un texto para escribirlo en el front matter.
+fn fm_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn split_front_matter(src: &str) -> (Settings, &str) {
     let mut s = Settings::default();
     let src_trim = src.strip_prefix('\u{feff}').unwrap_or(src);
@@ -29,9 +84,19 @@ fn split_front_matter(src: &str) -> (Settings, &str) {
                 if raw.is_empty() {
                     continue;
                 }
-                if let Some((k, v)) = l.split_once(':') {
-                    let v = v.trim().trim_matches(|c| c == '"' || c == '\'');
-                    match k.trim() {
+                if let Some((k, raw_v)) = l.split_once(':') {
+                    let key = k.trim();
+                    if key == "header" || key == "footer" {
+                        let text = parse_fm_text(raw_v);
+                        if key == "header" {
+                            s.header = text;
+                        } else {
+                            s.footer = text;
+                        }
+                        continue;
+                    }
+                    let v = raw_v.trim().trim_matches(|c| c == '"' || c == '\'');
+                    match key {
                         "page" => {
                             if let Some(p) = PageSize::from_name(v) {
                                 s.page = p
@@ -60,6 +125,11 @@ fn split_front_matter(src: &str) -> (Settings, &str) {
                         "numbering" => {
                             s.numbering =
                                 v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true")
+                        }
+                        "skip_pages" | "skip-first" | "skip_first" => {
+                            if let Ok(n) = v.parse::<u32>() {
+                                s.skip_pages = n.min(9999);
+                            }
                         }
                         _ => s.front_extra.push(raw.to_string()),
                     }
@@ -100,6 +170,15 @@ fn front_matter(s: &Settings) -> String {
     o += &format!("lang: {}\n", s.lang);
     if s.numbering {
         o += "numbering: on\n";
+    }
+    if !s.header.is_empty() {
+        o += &format!("header: {}\n", fm_quote(&s.header));
+    }
+    if !s.footer.is_empty() {
+        o += &format!("footer: {}\n", fm_quote(&s.footer));
+    }
+    if s.skip_pages > 0 {
+        o += &format!("skip_pages: {}\n", s.skip_pages);
     }
     for l in &s.front_extra {
         o += l;

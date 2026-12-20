@@ -183,6 +183,14 @@ impl App {
                         {
                             self.show_shortcuts = true;
                         }
+                        if ui
+                            .small_button("🔄")
+                            .on_hover_text(t(l, "update_check"))
+                            .clicked()
+                        {
+                            self.show_update_dialog = true;
+                            self.start_update_check(ctx);
+                        }
                         let (icon, tip) = match self.theme {
                             UiTheme::Dark => ("☀", t(l, "theme_light")),
                             UiTheme::Light => ("🌙", t(l, "theme_dark")),

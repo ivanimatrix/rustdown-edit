@@ -5,6 +5,21 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado usa [SemVer](https://semver.org/lang/es/).
 
+## [0.1.2] - 2026-12-20
+
+### Añadido
+
+- Cabeceras y pies de página configurables en la vista de página y en las exportaciones a PDF, HTML y Word (`.docx`).
+- Marcadores `{page}`, `{pages}`, `{title}` y `{date}` en cabeceras y pies; en PDF se realiza una segunda pasada para conocer el total de páginas cuando se usa `{pages}`.
+- Opción para mostrar la cabecera/pie en todas las páginas u omitir las primeras N (`skip_pages` en el front matter, o desde **Configurar página…** / **Propiedades**). En DOCX se usa `titlePg` para omitir la primera página y un campo condicional `IF PAGE > N` para varias.
+- Comprobación de actualizaciones desde GitHub Releases (automática al iniciar y manual desde **Archivo → Buscar actualizaciones** o el botón **🔄**), con comparación SemVer y apertura de la página de descarga. Funciona con todos los formatos de distribución en Linux, Windows y macOS.
+- Claves de front matter `header`, `footer` y `skip_pages` con escapado seguro para comillas, barras y saltos de línea.
+- Cliente HTTPS multiplataforma (`ureq` con rustls) para la comprobación de actualizaciones.
+
+### Cambiado
+
+- Versión actualizada a `0.1.2`.
+
 ## [0.1.1] - 2026-12-19
 
 ### Corregido
@@ -68,6 +83,7 @@ Primera versión pública de **rustdown-edit**.
 
 - Nombre oficial del proyecto y del ejecutable: `rustdown-edit`.
 
-[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.1...HEAD
+[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.2
 [0.1.1]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.0

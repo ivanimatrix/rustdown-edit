@@ -1,5 +1,5 @@
 # Genera el instalador NSIS y la versión portable ZIP para Windows.
-# Uso: pwsh -File packaging/windows/package.ps1 -Version 0.1.1
+# Uso: pwsh -File packaging/windows/package.ps1 -Version 0.1.2
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version

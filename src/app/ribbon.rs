@@ -90,6 +90,7 @@ enum FileAct {
     Save,
     SaveAs,
     Export(ExportKind),
+    CheckUpdates,
     Quit,
 }
 
@@ -244,6 +245,11 @@ impl App {
                                 self.show_page_setup = true;
                                 ui.close_menu();
                             }
+                            if ui.button(t(l, "update_check")).clicked() {
+                                self.show_update_dialog = true;
+                                self.start_update_check(ctx);
+                                ui.close_menu();
+                            }
                             if ui.button(t(l, "source")).clicked() {
                                 self.toggle_source();
                                 ui.close_menu();
@@ -351,6 +357,9 @@ impl App {
                 }
             });
             ui.separator();
+            if rib_btn(ui, "🔄", t(l, "update_check"), t(l, "update_check")) {
+                acts.push(FileAct::CheckUpdates);
+            }
             if rib_btn(ui, "🚪", t(l, "quit"), t(l, "quit")) {
                 acts.push(FileAct::Quit);
             }
@@ -366,6 +375,10 @@ impl App {
                     self.save(true);
                 }
                 FileAct::Export(k) => self.export(k),
+                FileAct::CheckUpdates => {
+                    self.show_update_dialog = true;
+                    self.start_update_check(ctx);
+                }
                 FileAct::Quit => self.request(ctx, Deferred::Quit),
             }
         }

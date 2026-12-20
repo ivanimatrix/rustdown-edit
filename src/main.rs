@@ -10,6 +10,7 @@ mod clip;
 mod egui_fonts;
 mod export;
 mod highlight;
+mod header_footer;
 mod i18n;
 mod images;
 mod markdown;
@@ -17,6 +18,7 @@ mod model;
 mod range;
 mod sysfonts;
 mod ui;
+mod update;
 #[cfg(test)]
 mod tests;
 

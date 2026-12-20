@@ -283,6 +283,14 @@ impl App {
         let mut any_text_change = false;
         let mut open_url: Option<String> = None;
         let mut jump_link: Option<u64> = None;
+        let hf_preview = if page_mode && st.has_header_footer() {
+            Some((
+                crate::export::title_of(&self.doc),
+                crate::header_footer::today_iso(),
+            ))
+        } else {
+            None
+        };
 
         // Si el usuario escribe sin tener ningún campo enfocado, el texto va al último bloque activo.
         // Excepción: si este frame hubo un clic o soltada de botón (p. ej. sobre el campo de
@@ -780,6 +788,65 @@ impl App {
                 frame_rect = fr.response.rect;
             });
             ui.add_space(pad + 16.0);
+            // Cabecera y pie de página dibujados en los márgenes de cada página.
+            if let Some((hf_title, hf_date)) = &hf_preview {
+                let page_h_px = ph * pxmm;
+                let content_h = (frame_rect.height() - 2.0 * margin).max(0.0);
+                let page_content = (ph - 2.0 * st.margin_mm).max(10.0) * pxmm;
+                let total_pages = ((content_h / page_content).ceil() as usize).max(1);
+                let font = FontId::proportional((9.0 * pxpt).max(8.0));
+                let color = Color32::from_rgb(102, 102, 102);
+                let edge_px = (st.margin_mm * 0.35).clamp(2.0, 12.0) * pxmm;
+                let line_px = 12.0 * z;
+                let painter = ui.painter();
+                for p in 0..total_pages {
+                    let page_num = p + 1;
+                    if !crate::header_footer::visible_on_page(page_num, st.skip_pages) {
+                        continue;
+                    }
+                    let top = frame_rect.top() + p as f32 * page_h_px;
+                    let bottom = top + page_h_px;
+                    let cx = frame_rect.center().x;
+                    if !st.header.trim().is_empty() {
+                        let text = crate::header_footer::expand(
+                            &st.header,
+                            page_num,
+                            total_pages,
+                            hf_title,
+                            hf_date,
+                        );
+                        for (li, line) in text.lines().enumerate() {
+                            painter.text(
+                                egui::pos2(cx, top + edge_px + li as f32 * line_px),
+                                egui::Align2::CENTER_TOP,
+                                line,
+                                font.clone(),
+                                color,
+                            );
+                        }
+                    }
+                    if !st.footer.trim().is_empty() {
+                        let text = crate::header_footer::expand(
+                            &st.footer,
+                            page_num,
+                            total_pages,
+                            hf_title,
+                            hf_date,
+                        );
+                        let n = text.lines().count().max(1) as f32;
+                        let y = bottom - edge_px - n * line_px;
+                        for (li, line) in text.lines().enumerate() {
+                            painter.text(
+                                egui::pos2(cx, y + li as f32 * line_px),
+                                egui::Align2::CENTER_TOP,
+                                line,
+                                font.clone(),
+                                color,
+                            );
+                        }
+                    }
+                }
+            }
             // Indicadores aproximados de salto de página
             if page_mode {
                 let page_content = (ph - 2.0 * st.margin_mm) * pxmm;
