@@ -40,7 +40,23 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev rpm squashfs-tools zsync
+
+      - name: Herramientas de empaquetado (Linux)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          set -e
+          url="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          if ! curl -fsSL -o /tmp/appimagetool "$url"; then
+            url="https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage"
+            curl -fsSL -o /tmp/appimagetool "$url"
+          fi
+          chmod +x /tmp/appimagetool
+          (cd /tmp && ./appimagetool --appimage-extract >/dev/null)
+          sudo mv /tmp/squashfs-root /opt/appimagetool
+          sudo ln -sf /opt/appimagetool/AppRun /usr/local/bin/appimagetool
+          appimagetool --version || true
 
       - name: Leer versión (Linux/macOS)
         if: runner.os != 'Windows'

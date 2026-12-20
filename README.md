@@ -54,22 +54,49 @@ Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábre
 
 ### Linux (x86_64)
 
+- **Instalador universal (cualquier distribución)**: `rustdown-edit-0.1.1-linux-x86_64.run`
+
+  ```bash
+  sh rustdown-edit-0.1.1-linux-x86_64.run
+  ```
+
+  Instala el programa, el acceso al menú de aplicaciones y los iconos solo para tu usuario en `~/.local` (sin root). Para instalarlo para todos los usuarios en `/usr/local`:
+
+  ```bash
+  sudo sh rustdown-edit-0.1.1-linux-x86_64.run --system
+  ```
+
+  Para desinstalar, vuelve a ejecutar el mismo archivo con `--uninstall`.
+
 - **Debian / Ubuntu / derivados**: `rustdown-edit_0.1.1_amd64.deb`
 
   ```bash
   sudo apt install ./rustdown-edit_0.1.1_amd64.deb
   ```
 
-- **Cualquier distribución**: `rustdown-edit-0.1.1-linux-x86_64.tar.gz`
+- **Fedora / RHEL / openSUSE / derivados**: `rustdown-edit-0.1.1-1.x86_64.rpm`
+
+  ```bash
+  sudo dnf install ./rustdown-edit-0.1.1-1.x86_64.rpm
+  ```
+
+- **AppImage (cualquier distribución, un solo archivo)**: `rustdown-edit-0.1.1-linux-x86_64.AppImage`
+
+  ```bash
+  chmod +x rustdown-edit-0.1.1-linux-x86_64.AppImage
+  ./rustdown-edit-0.1.1-linux-x86_64.AppImage
+  ```
+
+- **Portable con instalador manual**: `rustdown-edit-0.1.1-linux-x86_64.tar.gz`
 
   ```bash
   tar -xzf rustdown-edit-0.1.1-linux-x86_64.tar.gz
-  ./rustdown-edit
+  ./install.sh
   ```
 
-  El `.tar.gz` incluye `rustdown-edit.desktop` y la carpeta `icons/` por si quieres añadir el acceso al menú de aplicaciones manualmente (en `~/.local/share/applications` y `~/.local/share/icons/hicolor`).
+  El `.tar.gz` incluye `install.sh`, `rustdown-edit.desktop` y la carpeta `icons/` para instalar o integrar el acceso al menú de aplicaciones manualmente.
 
-Funciona tanto en **X11** como en **Wayland**. Para ejecutar el paquete `.deb` necesitas las bibliotecas gráficas habituales (`libxkbcommon0`, `libx11-6`, `libgl1`, `libegl1`; `libwayland-client0` es recomendable). En Wayland, el icono del dock y de la barra de tareas se obtiene del archivo `.desktop` instalado por el paquete (el `.deb` lo configura automáticamente).
+Funciona tanto en **X11** como en **Wayland**. Para ejecutar el programa necesitas las bibliotecas gráficas habituales (`libxkbcommon0`, `libx11-6`, `libgl1`, `libegl1`; `libwayland-client0` es recomendable). En Wayland, el icono del dock y de la barra de tareas se obtiene del archivo `.desktop` instalado por el instalador (`.run`, `.deb` o `.rpm` lo configuran automáticamente).
 
 ---
 

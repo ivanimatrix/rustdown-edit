@@ -7,8 +7,10 @@
 
 # Artefactos de empaquetado (se regeneran con packaging/ o en GitHub Actions)
 *.deb
+*.rpm
 *.dmg
 *.AppImage
+*.run
 *.tar.gz
 *.zip
 *.exe

@@ -16,6 +16,10 @@ y el versionado usa [SemVer](https://semver.org/lang/es/).
 ### Añadido
 
 - Test `pdf_export_works_with_ttc_collections` para verificar exportación PDF con fuentes TTC en macOS.
+- Instalador universal de Linux `rustdown-edit-<versión>-linux-x86_64.run`: autocontenido, instala el programa, el acceso al menú y los iconos en cualquier distribución (por usuario en `~/.local` o con `--system` en `/usr/local`) y admite `--uninstall`.
+- Paquete `.rpm` para Fedora, RHEL, openSUSE y derivados.
+- Paquete `.AppImage` portable de un solo archivo para cualquier distribución.
+- `install.sh` incluido en el `.tar.gz` de Linux para instalar sin root o desinstalar.
 
 ## [0.1.0] - 2026-12-19
 
