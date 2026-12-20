@@ -5,21 +5,15 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado usa [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+### Corregido
+
+- Exportación a PDF en macOS: corregido el error con fuentes del sistema `.ttc` (TrueType Collection). Las fuentes de macOS como Helvetica Neue, Menlo y Times New Roman están en colecciones con múltiples caras, y rusttype (usado por genpdf) no soporta seleccionar la cara correcta. Se agregó función `extract_face()` que reconstruye una fuente sfnt independiente de la cara requerida.
+- 6 tests que fallaban en macOS ahora pasan: `exports_keep_syntax_colors`, `docx_and_pdf_apply_block_layout_properties`, `export_table_and_image_to_pdf_and_docx`, `exports_work`, `automatic_toc_insertion_html_anchors_and_undo`, `insert_templates_preserve_content_roundtrip_and_undo`.
+- Corregida la carga de fuentes en el módulo de exportación para usar el índice de cara correcto con `ttf_parser`.
 
 ### Añadido
 
-- Icono propio de la aplicación en formato PNG multirresolución, ICO (Windows), ICNS (macOS) y iconos del tema hicolor (Linux).
-- Icono integrado en la ventana, la barra de tareas, el ejecutable y el instalador de Windows, el bundle `.dmg` de macOS y el paquete `.deb`/escritorio de Linux.
-- Flujo de GitHub Actions que compila, prueba y empaqueta instaladores para Windows, macOS (Apple Silicon e Intel) y Linux.
-- Instalador NSIS y versión portable ZIP para Windows.
-- Paquete `.dmg` para macOS y paquetes `.deb` y `.tar.gz` para Linux.
-- Archivo `LICENSE` (MIT) y este `CHANGELOG.md`.
-
-### Cambiado
-
-- README con el icono y la cabecera centrados, instrucciones para descargar e instalar desde los Releases generados por GitHub Actions y avisos detallados sobre los instaladores sin firmar de Windows y macOS.
-- `.gitignore` ampliado para excluir artefactos de empaquetado y archivos temporales.
+- Test `pdf_export_works_with_ttc_collections` para verificar exportación PDF con fuentes TTC en macOS.
 
 ## [0.1.0] - 2026-12-19
 
