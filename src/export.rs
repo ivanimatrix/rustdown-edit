@@ -855,9 +855,13 @@ pub fn to_docx(
 /// Menlo…) viven en colecciones .ttc con varias caras.  genpdf usa rusttype,
 /// que no sabe seleccionar una cara de una colección, así que le entregamos la
 /// cara pedida reconstruida como fuente independiente: se copia su directorio
-/// de tablas (los offsets son relativos al inicio de la cara) y tras él, una a
-/// una, las tablas que referencia.
-fn extract_face(data: &[u8], index: u32) -> Vec<u8> {
+/// de tablas y, tras él, una a una, las tablas que referencia.
+///
+/// Ojo: en un .ttc los offsets de las tablas del directorio de cada cara son
+/// **absolutos** (desde el principio del archivo), no relativos al inicio de
+/// la cara; así varias caras pueden compartir una misma tabla.  (Sumar la
+/// base de la cara aquí corrompe la fuente: así fallaban los tests en macOS.)
+pub(crate) fn extract_face(data: &[u8], index: u32) -> Vec<u8> {
     // Cabecera TTC: «ttcf», versión, numFonts, offsets[].
     if data.len() < 12 || &data[0..4] != b"ttcf" {
         return data.to_vec();
@@ -879,21 +883,30 @@ fn extract_face(data: &[u8], index: u32) -> Vec<u8> {
     if num_tables == 0 || data.len() < base + dir_len {
         return data.to_vec();
     }
-    // Reconstruye el sfnt copiando solo las tablas de esta cara.
+    // Reconstruye el sfnt copiando solo las tablas de esta cara (sin duplicar
+    // las compartidas entre caras o repetidas en el directorio).
     let mut out = data[base..base + dir_len].to_vec();
+    let mut copied: HashMap<usize, u32> = HashMap::new();
     for t in 0..num_tables {
         let rec = 12 + t * 16;
         let off = u32::from_be_bytes(out[rec + 8..rec + 12].try_into().unwrap()) as usize;
         let len = u32::from_be_bytes(out[rec + 12..rec + 16].try_into().unwrap()) as usize;
         let end = match off.checked_add(len) {
-            Some(e) if base + e <= data.len() => e,
+            Some(e) if e <= data.len() => e,
             _ => return data.to_vec(), // Colección malformada: usa los datos tal cual.
         };
-        while out.len() % 4 != 0 {
-            out.push(0);
-        }
-        let new_off = out.len() as u32;
-        out.extend_from_slice(&data[base + off..base + end]);
+        let new_off = match copied.get(&off) {
+            Some(&o) => o,
+            None => {
+                while out.len() % 4 != 0 {
+                    out.push(0);
+                }
+                let o = out.len() as u32;
+                out.extend_from_slice(&data[off..end]);
+                copied.insert(off, o);
+                o
+            }
+        };
         out[rec + 8..rec + 12].copy_from_slice(&new_off.to_be_bytes());
     }
     out
@@ -940,30 +953,39 @@ pub fn to_pdf(
     let st = &doc.settings;
     let base = default_font(doc, Some(sys)).to_string();
 
+    // Carga una familia por estilos, degradando cada estilo fallido a la
+    // regular: basta con que la regular sea usable por rusttype/genpdf.
+    // (Hay familias cuyo estilo negrita/cursiva es CFF o está en otra cara
+    // de un .ttc y no carga; eso no debe invalidar toda la familia.)
     let load_family = |name: &str| -> Option<FontFamily<FontData>> {
-        let reg = sys.face(name, false, false)?;
-        let get = |b: bool, i: bool| -> Result<FontData, String> {
-            let f = sys
-                .face(name, b, i)
-                .unwrap_or_else(|| sys.face(name, false, false).unwrap());
-            // En macOS las fuentes son colecciones .ttc con varias caras;
-            // extrae la cara pedida como fuente autónoma porque rusttype
-            // (vía genpdf) no admite colecciones.
+        let load_face = |b: bool, i: bool| -> Option<FontData> {
+            // En macOS y Windows muchas fuentes son colecciones .ttc con
+            // varias caras; extrae la pedida como fuente autónoma porque
+            // rusttype (vía genpdf) no admite colecciones.
+            let f = sys.face(name, b, i)?;
             let data = extract_face(&f.data, f.index);
-            FontData::new(data, None).map_err(|e| e.to_string())
+            FontData::new(data, None).ok()
         };
-        let _ = reg;
+        let regular = load_face(false, false)?;
+        let style = |b: bool, i: bool| load_face(b, i).unwrap_or_else(|| regular.clone());
         Some(FontFamily {
-            regular: get(false, false).ok()?,
-            bold: get(true, false).ok()?,
-            italic: get(false, true).ok()?,
-            bold_italic: get(true, true).ok()?,
+            regular: regular.clone(),
+            bold: style(true, false),
+            italic: style(false, true),
+            bold_italic: style(true, true),
         })
     };
 
-    let (first_name, first) = [base.clone(), sys.sans.clone()]
+    // Fuente principal: la del documento, luego la sans/serif/mono del
+    // sistema y, en última instancia, cualquier familia instalada que
+    // genpdf sepa cargar (en macOS/Windows las preferidas pueden ser
+    // colecciones .ttc o CFF que rusttype no admite).
+    let (first_name, first) = [base.clone(), sys.sans.clone(), sys.serif.clone(), sys.mono.clone()]
         .into_iter()
-        .find_map(|n| load_family(&n).map(|f| (n, f)))
+        .chain(sys.families.iter().cloned())
+        .fold(None, |acc, n| {
+            acc.or_else(|| load_family(&n).map(|f| (n, f)))
+        })
         .ok_or_else(|| {
             "No se encontró ninguna fuente del sistema para generar el PDF".to_string()
         })?;

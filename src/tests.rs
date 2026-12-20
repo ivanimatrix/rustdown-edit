@@ -295,6 +295,100 @@ fn pdf_export_works_with_ttc_collections() {
     assert!(bytes.starts_with(b"%PDF-"), "PDF generado con TTC");
 }
 
+#[test]
+fn system_ttc_glyf_faces_load_in_genpdf() {
+    // Toda fuente glyf empaquetada en un .ttc del sistema (Helvetica Neue o
+    // Menlo en macOS, Microsoft YaHei en Windows…) debe, una vez extraída su
+    // cara, ser aceptada por genpdf/rusttype.  Las caras CFF («OTTO») se
+    // saltan: rusttype no las admite en ningún caso (ni sueltas ni en .ttc).
+    let sys = SysFonts::load();
+    let mut probadas = 0;
+    for fam in &sys.families {
+        let Some(f) = sys.face(fam, false, false) else {
+            continue;
+        };
+        if &f.data[0..4] != b"ttcf" {
+            continue;
+        }
+        let face = crate::export::extract_face(&f.data, f.index);
+        let glyf = &face[0..4] == b"\x00\x01\x00\x00" || &face[0..4] == b"true";
+        if !glyf {
+            continue;
+        }
+        genpdf::fonts::FontData::new(face, None)
+            .unwrap_or_else(|e| panic!("cara glyf de «{fam}» (índice {}) no carga en genpdf: {e:?}", f.index));
+        probadas += 1;
+        if probadas >= 2 {
+            break;
+        }
+    }
+    eprintln!("caras TTC glyf verificadas: {probadas}");
+}
+
+#[test]
+fn extract_face_uses_absolute_ttc_offsets() {
+    // TTC sintético de 2 caras que comparten la tabla «glyf».  En un .ttc los
+    // offsets de tabla son absolutos desde el principio del archivo (no
+    // relativos a la cara) y las caras comparten tablas: extraer la cara 1
+    // debe reconstruir un sfnt autónomo con sus propias tablas.
+    fn u32b(v: &mut Vec<u8>, x: u32) {
+        v.extend_from_slice(&x.to_be_bytes());
+    }
+    fn u16b(v: &mut Vec<u8>, x: u16) {
+        v.extend_from_slice(&x.to_be_bytes());
+    }
+    // Diseño: cabecera TTC (20 B) | dir cara0 (44 B) | dir cara1 (44 B) |
+    // glyf compartida (108..120) | head cara0 (120..132) | head cara1 (132..144)
+    let mut d: Vec<u8> = Vec::new();
+    d.extend_from_slice(b"ttcf");
+    u32b(&mut d, 0x00020000);
+    u32b(&mut d, 2);
+    u32b(&mut d, 20); // cara 0
+    u32b(&mut d, 64); // cara 1
+    assert_eq!(d.len(), 20);
+    for (glyf_off, head_off) in [(108u32, 120u32), (108u32, 132u32)] {
+        u32b(&mut d, 0x00010000); // sfntVersion
+        u16b(&mut d, 2); // numTables
+        u16b(&mut d, 0); // searchRange
+        u16b(&mut d, 0); // entrySelector
+        u16b(&mut d, 0); // rangeShift
+        for (tag, off) in [(b"glyf" as &[u8], glyf_off), (b"head", head_off)] {
+            d.extend_from_slice(tag);
+            u32b(&mut d, 0); // checksum
+            u32b(&mut d, off);
+            u32b(&mut d, 12); // length
+        }
+    }
+    assert_eq!(d.len(), 108);
+    d.extend_from_slice(b"SHARED-GLYF!");
+    d.extend_from_slice(b"FACE0-HEAD!!");
+    d.extend_from_slice(b"FACE1-HEAD!!");
+    assert_eq!(d.len(), 144);
+
+    let tabla = |face: &[u8], tag: &[u8; 4]| -> (usize, usize) {
+        let n = u16::from_be_bytes([face[4], face[5]]) as usize;
+        for t in 0..n {
+            let r = 12 + t * 16;
+            if &face[r..r + 4] == tag {
+                let off = u32::from_be_bytes(face[r + 8..r + 12].try_into().unwrap()) as usize;
+                let len = u32::from_be_bytes(face[r + 12..r + 16].try_into().unwrap()) as usize;
+                return (off, len);
+            }
+        }
+        panic!("tabla {tag:?} no encontrada");
+    };
+    for (idx, head) in [(0u32, &b"FACE0-HEAD!!"[..]), (1, &b"FACE1-HEAD!!"[..])] {
+        let f = crate::export::extract_face(&d, idx);
+        assert_eq!(&f[0..4], b"\x00\x01\x00\x00", "sfnt autónomo, cara {idx}");
+        let (go, gl) = tabla(&f, b"glyf");
+        assert_eq!(&f[go..go + gl], b"SHARED-GLYF!");
+        let (ho, hl) = tabla(&f, b"head");
+        assert_eq!(&f[ho..ho + hl], head, "tabla propia de la cara {idx}");
+    }
+    // Sin colección: los datos se devuelven tal cual.
+    assert_eq!(crate::export::extract_face(b"abc", 0), b"abc");
+}
+
 fn cell_texts(d: &Doc) -> Vec<Vec<String>> {
     let tb = d.blocks.iter().find_map(|b| b.table.as_ref()).unwrap();
     tb.rows
