@@ -18,8 +18,8 @@ Los instaladores de **Windows**, **macOS** y **Linux** se generan automáticamen
 
 ### Windows (x86_64)
 
-- **Instalador recomendado**: `rustdown-edit-0.1.0-windows-x86_64-setup.exe`. Ejecútalo y sigue el asistente; crea accesos directos en el menú Inicio y el escritorio.
-- **Versión portable**: `rustdown-edit-0.1.0-windows-x86_64.zip`. Descomprímelo y ejecuta `rustdown-edit.exe`.
+- **Instalador recomendado**: `rustdown-edit-0.1.1-windows-x86_64-setup.exe`. Ejecútalo y sigue el asistente; crea accesos directos en el menú Inicio y el escritorio.
+- **Versión portable**: `rustdown-edit-0.1.1-windows-x86_64.zip`. Descomprímelo y ejecuta `rustdown-edit.exe`.
 
 > **Aviso: instalador y ejecutable sin firmar.** El paquete de Windows no está firmado digitalmente, por lo que SmartScreen puede mostrar «Windows protegió tu PC» o advertir de que el editor es desconocido. Es un aviso esperado en un proyecto sin certificado de firma de código; no significa que el archivo esté dañado si lo descargaste desde **Releases**.
 >
@@ -32,8 +32,8 @@ Los instaladores de **Windows**, **macOS** y **Linux** se generan automáticamen
 
 ### macOS
 
-- **Apple Silicon (M1/M2/M3/M4…)**: `rustdown-edit-0.1.0-macos-arm64.dmg`.
-- **Intel**: `rustdown-edit-0.1.0-macos-x86_64.dmg`.
+- **Apple Silicon (M1/M2/M3/M4…)**: `rustdown-edit-0.1.1-macos-arm64.dmg`.
+- **Intel**: `rustdown-edit-0.1.1-macos-x86_64.dmg`.
 
 Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábrelo desde Launchpad.
 
@@ -54,16 +54,16 @@ Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábre
 
 ### Linux (x86_64)
 
-- **Debian / Ubuntu / derivados**: `rustdown-edit_0.1.0_amd64.deb`
+- **Debian / Ubuntu / derivados**: `rustdown-edit_0.1.1_amd64.deb`
 
   ```bash
-  sudo apt install ./rustdown-edit_0.1.0_amd64.deb
+  sudo apt install ./rustdown-edit_0.1.1_amd64.deb
   ```
 
-- **Cualquier distribución**: `rustdown-edit-0.1.0-linux-x86_64.tar.gz`
+- **Cualquier distribución**: `rustdown-edit-0.1.1-linux-x86_64.tar.gz`
 
   ```bash
-  tar -xzf rustdown-edit-0.1.0-linux-x86_64.tar.gz
+  tar -xzf rustdown-edit-0.1.1-linux-x86_64.tar.gz
   ./rustdown-edit
   ```
 

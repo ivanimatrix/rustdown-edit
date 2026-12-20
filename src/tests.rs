@@ -3319,8 +3319,8 @@ mod window_frame {
     #[test]
     fn app_title_includes_name_and_version() {
         assert_eq!(APP_NAME, "rustdown-edit");
-        assert_eq!(APP_VERSION, "0.1.0");
-        assert_eq!(APP_TITLE, "rustdown-edit v0.1.0");
+        assert_eq!(APP_VERSION, "0.1.1");
+        assert_eq!(APP_TITLE, "rustdown-edit v0.1.1");
     }
 
     #[test]
@@ -3350,7 +3350,7 @@ mod window_frame {
         });
         let title = title.expect("debe fijar el título de la ventana");
         assert!(
-            title.contains("rustdown-edit v0.1.0"),
+            title.contains("rustdown-edit v0.1.1"),
             "título sin nombre/versión: {title:?}"
         );
     }

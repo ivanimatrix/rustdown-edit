@@ -5,6 +5,8 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado usa [SemVer](https://semver.org/lang/es/).
 
+## [0.1.1] - 2026-12-19
+
 ### Corregido
 
 - Exportación a PDF en macOS: corregido el error con fuentes del sistema `.ttc` (TrueType Collection). Las fuentes de macOS como Helvetica Neue, Menlo y Times New Roman están en colecciones con múltiples caras, y rusttype (usado por genpdf) no soporta seleccionar la cara correcta. Se agregó función `extract_face()` que reconstruye una fuente sfnt independiente de la cara requerida.
@@ -44,9 +46,24 @@ Primera versión pública de **rustdown-edit**.
 - En Linux/Wayland se usa el marco Adwaita de la ventana: muestra el título y permite maximizar o restaurar con doble clic en la cabecera.
 - El autoguardado puede sobrescribir un archivo existente también en Windows.
 
+### Añadido
+
+- Icono propio de la aplicación en formato PNG multirresolución, ICO (Windows), ICNS (macOS) y iconos del tema hicolor (Linux).
+- Icono integrado en la ventana, la barra de tareas, el ejecutable y el instalador de Windows, el bundle `.dmg` de macOS y el paquete `.deb`/escritorio de Linux.
+- Flujo de GitHub Actions que compila, prueba y empaqueta instaladores para Windows, macOS (Apple Silicon e Intel) y Linux.
+- Instalador NSIS y versión portable ZIP para Windows.
+- Paquete `.dmg` para macOS y paquetes `.deb` y `.tar.gz` para Linux.
+- Archivo `LICENSE` (MIT) y este `CHANGELOG.md`.
+
+### Cambiado
+
+- README con el icono y la cabecera centrados, instrucciones para descargar e instalar desde los Releases generados por GitHub Actions y avisos detallados sobre los instaladores sin firmar de Windows y macOS.
+- `.gitignore` ampliado para excluir artefactos de empaquetado y archivos temporales.
+
 ### Cambiado
 
 - Nombre oficial del proyecto y del ejecutable: `rustdown-edit`.
 
-[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.0...HEAD
+[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.0
