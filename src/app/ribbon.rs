@@ -6,6 +6,7 @@ use super::edit::{table_menu, TableOp};
 use super::*;
 use crate::highlight;
 use crate::i18n::t;
+use crate::icons;
 use crate::images;
 use crate::model::*;
 use egui::{Align, Layout, RichText, Ui};
@@ -43,6 +44,19 @@ impl RibbonTab {
             RibbonTab::References => "tab_refs",
             RibbonTab::Review => "tab_review",
             RibbonTab::View => "view",
+        }
+    }
+
+    /// Icono de la pestaña.
+    pub fn icon(self) -> &'static str {
+        match self {
+            RibbonTab::File => icons::TAB_FILE,
+            RibbonTab::Home => icons::TAB_HOME,
+            RibbonTab::Insert => icons::TAB_INSERT,
+            RibbonTab::Design => icons::TAB_DESIGN,
+            RibbonTab::References => icons::TAB_REFS,
+            RibbonTab::Review => icons::TAB_REVIEW,
+            RibbonTab::View => icons::TAB_VIEW,
         }
     }
 
@@ -130,17 +144,47 @@ const FONT_SIZES: [u8; 22] = [
 
 pub(super) fn kind_options(l: crate::i18n::Lang) -> Vec<(Kind, String)> {
     vec![
-        (Kind::Para, t(l, "paragraph").to_string()),
-        (Kind::Heading(1), format!("{} 1", t(l, "heading"))),
-        (Kind::Heading(2), format!("{} 2", t(l, "heading"))),
-        (Kind::Heading(3), format!("{} 3", t(l, "heading"))),
-        (Kind::Heading(4), format!("{} 4", t(l, "heading"))),
-        (Kind::Heading(5), format!("{} 5", t(l, "heading"))),
-        (Kind::Heading(6), format!("{} 6", t(l, "heading"))),
-        (Kind::Quote, t(l, "quote").to_string()),
-        (Kind::Bullet, t(l, "bullet").to_string()),
-        (Kind::Ordered, t(l, "numbered").to_string()),
-        (Kind::Code, t(l, "code").to_string()),
+        (
+            Kind::Para,
+            icons::with_label(icons::PARAGRAPH, t(l, "paragraph")),
+        ),
+        (
+            Kind::Heading(1),
+            icons::with_label(icons::HEADING, &format!("{} 1", t(l, "heading"))),
+        ),
+        (
+            Kind::Heading(2),
+            icons::with_label(icons::HEADING, &format!("{} 2", t(l, "heading"))),
+        ),
+        (
+            Kind::Heading(3),
+            icons::with_label(icons::HEADING, &format!("{} 3", t(l, "heading"))),
+        ),
+        (
+            Kind::Heading(4),
+            icons::with_label(icons::HEADING, &format!("{} 4", t(l, "heading"))),
+        ),
+        (
+            Kind::Heading(5),
+            icons::with_label(icons::HEADING, &format!("{} 5", t(l, "heading"))),
+        ),
+        (
+            Kind::Heading(6),
+            icons::with_label(icons::HEADING, &format!("{} 6", t(l, "heading"))),
+        ),
+        (Kind::Quote, icons::with_label(icons::QUOTE, t(l, "quote"))),
+        (
+            Kind::Bullet,
+            icons::with_label(icons::BULLET, t(l, "bullet")),
+        ),
+        (
+            Kind::Ordered,
+            icons::with_label(icons::NUMBERED, t(l, "numbered")),
+        ),
+        (
+            Kind::Code,
+            icons::with_label(icons::CODE_BLOCK, t(l, "code")),
+        ),
     ]
 }
 
@@ -168,15 +212,15 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
                 ui.horizontal_centered(|ui| {
-                    if mini_btn(ui, "💾", t(l, "save")) {
+                    if mini_btn(ui, icons::SAVE, t(l, "save")) {
                         self.save(false);
                         used = true;
                     }
-                    if mini_btn(ui, "↶", t(l, "undo")) {
+                    if mini_btn(ui, icons::UNDO, t(l, "undo")) {
                         self.do_undo();
                         used = true;
                     }
-                    if mini_btn(ui, "↷", t(l, "redo")) {
+                    if mini_btn(ui, icons::REDO, t(l, "redo")) {
                         self.do_redo();
                         used = true;
                     }
@@ -203,59 +247,74 @@ impl App {
                             used = true;
                         }
                         ui.separator();
-                        if mini_btn(ui, "•", t(l, "bullet")) {
+                        if mini_btn(ui, icons::BULLET, t(l, "bullet")) {
                             self.set_kind(Kind::Bullet);
                             used = true;
                         }
-                        if mini_btn(ui, "1.", t(l, "numbered")) {
+                        if mini_btn(ui, icons::NUMBERED, t(l, "numbered")) {
                             self.set_kind(Kind::Ordered);
                             used = true;
                         }
-                        if mini_btn(ui, "❝", t(l, "quote")) {
+                        if mini_btn(ui, icons::QUOTE, t(l, "quote")) {
                             self.set_kind(Kind::Quote);
                             used = true;
                         }
-                        if mini_btn(ui, "🔗", t(l, "link")) {
+                        if mini_btn(ui, icons::LINK, t(l, "link")) {
                             self.link_dialog = Some(String::new());
                             used = true;
                         }
                         ui.separator();
-                        if mini_btn(ui, "🔍", t(l, "find_replace")) {
+                        if mini_btn(ui, icons::FIND, t(l, "find_replace")) {
                             self.open_find();
                             used = true;
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.menu_button("⋯", |ui| {
-                            ui.menu_button(format!("📤 {}", t(l, "export")), |ui| {
-                                for (label, k) in [
-                                    ("PDF…", ExportKind::Pdf),
-                                    ("HTML…", ExportKind::Html),
-                                    ("Word (.docx)…", ExportKind::Docx),
-                                    ("Texto / Text (.txt)…", ExportKind::Txt),
-                                    ("Markdown (.md)…", ExportKind::Md),
-                                ] {
-                                    if ui.button(label).clicked() {
-                                        self.export(k);
-                                        ui.close_menu();
+                        ui.menu_button(icons::MORE, |ui| {
+                            ui.menu_button(
+                                icons::with_label(icons::EXPORT, t(l, "export")),
+                                |ui| {
+                                    for (icon, label, k) in [
+                                        (icons::FILE_PDF, "PDF…", ExportKind::Pdf),
+                                        (icons::FILE_HTML, "HTML…", ExportKind::Html),
+                                        (icons::FILE_DOCX, "Word (.docx)…", ExportKind::Docx),
+                                        (icons::FILE_TXT, "Texto / Text (.txt)…", ExportKind::Txt),
+                                        (icons::FILE_MD, "Markdown (.md)…", ExportKind::Md),
+                                    ] {
+                                        if ui.button(icons::with_label(icon, label)).clicked() {
+                                            self.export(k);
+                                            ui.close_menu();
+                                        }
                                     }
-                                }
-                            });
-                            if ui.button(t(l, "page_setup")).clicked() {
+                                },
+                            );
+                            if ui
+                                .button(icons::with_label(icons::PAGE_SETUP, t(l, "page_setup")))
+                                .clicked()
+                            {
                                 self.show_page_setup = true;
                                 ui.close_menu();
                             }
-                            if ui.button(t(l, "update_check")).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::UPDATE, t(l, "update_check")))
+                                .clicked()
+                            {
                                 self.show_update_dialog = true;
                                 self.start_update_check(ctx);
                                 ui.close_menu();
                             }
-                            if ui.button(t(l, "source")).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::CODE, t(l, "source")))
+                                .clicked()
+                            {
                                 self.toggle_source();
                                 ui.close_menu();
                             }
                             ui.separator();
-                            if ui.button(t(l, "quit")).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::QUIT, t(l, "quit")))
+                                .clicked()
+                            {
                                 self.request(ctx, Deferred::Quit);
                                 ui.close_menu();
                             }
@@ -278,7 +337,11 @@ impl App {
                 let mut sel = self.ribbon_tab;
                 for tb in RibbonTab::ALL {
                     if ui
-                        .selectable_label(sel == tb, RichText::new(t(l, tb.key())).size(14.0))
+                        .selectable_label(
+                            sel == tb,
+                            RichText::new(icons::with_label(tb.icon(), t(l, tb.key())))
+                                .size(14.0),
+                        )
                         .clicked()
                     {
                         sel = tb;
@@ -286,7 +349,11 @@ impl App {
                 }
                 self.ribbon_tab = sel;
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("⚙").on_hover_text(t(l, "settings_btn")).clicked() {
+                    if ui
+                        .button(icons::SETTINGS)
+                        .on_hover_text(t(l, "settings_btn"))
+                        .clicked()
+                    {
                         self.show_shortcuts = true;
                     }
                 });
@@ -330,37 +397,40 @@ impl App {
         let l = self.lang;
         let mut acts: Vec<FileAct> = vec![];
         self.tools_panel(ctx, |app, ui| {
-            if rib_btn(ui, "🗎", t(l, "new"), t(l, "new")) {
+            if rib_btn(ui, icons::NEW, t(l, "new"), t(l, "new")) {
                 acts.push(FileAct::New);
             }
-            if rib_btn(ui, "📂", t(l, "open"), t(l, "open")) {
+            if rib_btn(ui, icons::OPEN, t(l, "open"), t(l, "open")) {
                 acts.push(FileAct::Open);
             }
-            if rib_btn(ui, "💾", t(l, "save"), t(l, "save")) {
+            if rib_btn(ui, icons::SAVE, t(l, "save"), t(l, "save")) {
                 acts.push(FileAct::Save);
             }
-            if rib_btn(ui, "📝", t(l, "save_as"), t(l, "save_as")) {
+            if rib_btn(ui, icons::SAVE_AS, t(l, "save_as"), t(l, "save_as")) {
                 acts.push(FileAct::SaveAs);
             }
-            ui.menu_button(format!("📤 {}", t(l, "export")), |ui| {
-                for (label, k) in [
-                    ("PDF…", ExportKind::Pdf),
-                    ("HTML…", ExportKind::Html),
-                    ("Word (.docx)…", ExportKind::Docx),
-                    ("Texto / Text (.txt)…", ExportKind::Txt),
-                    ("Markdown (.md)…", ExportKind::Md),
-                ] {
-                    if ui.button(label).clicked() {
-                        acts.push(FileAct::Export(k));
-                        ui.close_menu();
+            ui.menu_button(
+                icons::with_label(icons::EXPORT, t(l, "export")),
+                |ui| {
+                    for (icon, label, k) in [
+                        (icons::FILE_PDF, "PDF…", ExportKind::Pdf),
+                        (icons::FILE_HTML, "HTML…", ExportKind::Html),
+                        (icons::FILE_DOCX, "Word (.docx)…", ExportKind::Docx),
+                        (icons::FILE_TXT, "Texto / Text (.txt)…", ExportKind::Txt),
+                        (icons::FILE_MD, "Markdown (.md)…", ExportKind::Md),
+                    ] {
+                        if ui.button(icons::with_label(icon, label)).clicked() {
+                            acts.push(FileAct::Export(k));
+                            ui.close_menu();
+                        }
                     }
-                }
-            });
+                },
+            );
             ui.separator();
-            if rib_btn(ui, "🔄", t(l, "update_check"), t(l, "update_check")) {
+            if rib_btn(ui, icons::UPDATE, t(l, "update_check"), t(l, "update_check")) {
                 acts.push(FileAct::CheckUpdates);
             }
-            if rib_btn(ui, "🚪", t(l, "quit"), t(l, "quit")) {
+            if rib_btn(ui, icons::QUIT, t(l, "quit"), t(l, "quit")) {
                 acts.push(FileAct::Quit);
             }
         });
@@ -521,66 +591,96 @@ impl App {
             {
                 acts.push(ToolAct::Color(Some(col)));
             }
-            if ui.button("A̸").on_hover_text(t(l, "no_color")).clicked() {
+            if ui
+                .button(icons::NO_COLOR)
+                .on_hover_text(t(l, "no_color"))
+                .clicked()
+            {
                 acts.push(ToolAct::Color(None));
             }
             if tog(
                 ui,
                 cur.highlight,
-                RichText::new("🖍").background_color(egui::Color32::from_rgb(255, 241, 150)),
+                RichText::new(icons::HIGHLIGHT)
+                    .background_color(egui::Color32::from_rgb(255, 241, 150)),
                 t(l, "highlight"),
             ) {
                 acts.push(ToolAct::Highlight);
             }
-            if tog(ui, cur.sup, RichText::new("x²"), t(l, "superscript")) {
+            if tog(
+                ui,
+                cur.sup,
+                RichText::new(icons::SUPERSCRIPT),
+                t(l, "superscript"),
+            ) {
                 acts.push(ToolAct::Sup);
             }
-            if tog(ui, cur.sub, RichText::new("x₂"), t(l, "subscript")) {
+            if tog(
+                ui,
+                cur.sub,
+                RichText::new(icons::SUBSCRIPT),
+                t(l, "subscript"),
+            ) {
                 acts.push(ToolAct::Sub);
             }
             if tog(
                 ui,
                 cur.math,
-                RichText::new("∑").monospace(),
+                RichText::new(icons::MATH).monospace(),
                 t(l, "math_inline"),
             ) {
                 acts.push(ToolAct::Math);
             }
             ui.separator();
-            if ui.button("🖌").on_hover_text(t(l, "copy_format")).clicked() {
+            if ui
+                .button(icons::COPY_FORMAT)
+                .on_hover_text(t(l, "copy_format"))
+                .clicked()
+            {
                 acts.push(ToolAct::CopyFmt);
             }
             if ui
-                .add_enabled(app.format_clip.is_some(), egui::Button::new("📋🖌"))
+                .add_enabled(
+                    app.format_clip.is_some(),
+                    egui::Button::new(icons::PASTE_FORMAT),
+                )
                 .on_hover_text(t(l, "paste_format"))
                 .clicked()
             {
                 acts.push(ToolAct::PasteFmt);
             }
             if ui
-                .button("🧹")
+                .button(icons::CLEAR_FORMAT)
                 .on_hover_text(t(l, "clear_format"))
                 .clicked()
             {
                 acts.push(ToolAct::ClearFmt);
             }
             ui.separator();
-            if ui.button("⇥").on_hover_text(t(l, "indent")).clicked() {
+            if ui
+                .button(icons::INDENT)
+                .on_hover_text(t(l, "indent"))
+                .clicked()
+            {
                 acts.push(ToolAct::Indent(1));
             }
-            if ui.button("⇤").on_hover_text(t(l, "outdent")).clicked() {
+            if ui
+                .button(icons::OUTDENT)
+                .on_hover_text(t(l, "outdent"))
+                .clicked()
+            {
                 acts.push(ToolAct::Indent(-1));
             }
             ui.separator();
             if ui
-                .add_enabled(!app.undo.is_empty(), egui::Button::new("↶"))
+                .add_enabled(!app.undo.is_empty(), egui::Button::new(icons::UNDO))
                 .on_hover_text(t(l, "undo"))
                 .clicked()
             {
                 acts.push(ToolAct::Undo);
             }
             if ui
-                .add_enabled(!app.redo.is_empty(), egui::Button::new("↷"))
+                .add_enabled(!app.redo.is_empty(), egui::Button::new(icons::REDO))
                 .on_hover_text(t(l, "redo"))
                 .clicked()
             {
@@ -588,21 +688,31 @@ impl App {
             }
             ui.separator();
             egui::ComboBox::from_id_salt("named_styles")
-                .selected_text("Estilos")
-                .width(95.0)
+                .selected_text(icons::with_label(icons::STYLES, "Estilos"))
+                .width(110.0)
                 .show_ui(ui, |ui| {
                     for (idx, ns) in app.doc.styles_library.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.button(&ns.name).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::STYLES, &ns.name))
+                                .clicked()
+                            {
                                 acts.push(ToolAct::ApplyNamedStyle(ns.fmt));
                             }
-                            if ui.small_button("✏️").clicked() {
+                            if ui
+                                .small_button(icons::STYLE_EDIT)
+                                .on_hover_text(t(l, "edit_named_style"))
+                                .clicked()
+                            {
                                 acts.push(ToolAct::EditNamedStyle(idx));
                             }
                         });
                     }
                     ui.separator();
-                    if ui.button("💾 Guardar actual").clicked() {
+                    if ui
+                        .button(icons::with_label(icons::STYLE_SAVE, "Guardar actual"))
+                        .clicked()
+                    {
                         acts.push(ToolAct::SaveStyle);
                     }
                 });
@@ -709,33 +819,55 @@ impl App {
         let cell_info = self.active_cell_info();
         let mut tops: Vec<(u64, TableOp)> = vec![];
         self.tools_panel(ctx, |app, ui| {
-            if rib_btn(ui, "🖼", t(l, "insert_image"), t(l, "insert_image")) {
+            if rib_btn(ui, icons::IMAGE, t(l, "insert_image"), t(l, "insert_image")) {
                 act = Some(InsAct::Image);
             }
-            if rib_btn(ui, "▦", t(l, "insert_table"), t(l, "insert_table")) {
+            if rib_btn(ui, icons::TABLE, t(l, "insert_table"), t(l, "insert_table")) {
                 table_dialog = true;
             }
-            if rib_btn(ui, "{ }", t(l, "insert_code"), t(l, "insert_code")) {
+            if rib_btn(ui, icons::CODE_BLOCK, t(l, "insert_code"), t(l, "insert_code")) {
                 act = Some(InsAct::CodeBlock);
             }
-            if rib_btn(ui, "🔗", t(l, "link"), t(l, "link")) {
+            if rib_btn(ui, icons::LINK, t(l, "link"), t(l, "link")) {
                 act = Some(InsAct::Link);
             }
-            if rib_btn(ui, "―", t(l, "insert_rule"), t(l, "insert_rule")) {
+            if rib_btn(ui, icons::RULE, t(l, "insert_rule"), t(l, "insert_rule")) {
                 act = Some(InsAct::Rule);
             }
-            if rib_btn(ui, "☰", t(l, "insert_toc"), t(l, "insert_toc")) {
+            if rib_btn(ui, icons::TOC, t(l, "insert_toc"), t(l, "insert_toc")) {
                 act = Some(InsAct::Toc);
             }
-            ui.menu_button(format!("📄 {}", t(l, "templates")), |ui| {
-                for tp in super::tools::Template::ALL {
-                    if ui.button(t(l, tp.key())).clicked() {
-                        tpl = Some(tp);
-                        ui.close_menu();
+            if rib_btn(
+                ui,
+                icons::HEADER,
+                t(l, "insert_header"),
+                t(l, "header_hint"),
+            ) {
+                act = Some(InsAct::Header);
+            }
+            if rib_btn(
+                ui,
+                icons::FOOTER,
+                t(l, "insert_footer"),
+                t(l, "header_hint"),
+            ) {
+                act = Some(InsAct::Footer);
+            }
+            ui.menu_button(
+                icons::with_label(icons::TEMPLATES, t(l, "templates")),
+                |ui| {
+                    for tp in super::tools::Template::ALL {
+                        if ui
+                            .button(icons::with_label(tp.icon(), t(l, tp.key())))
+                            .clicked()
+                        {
+                            tpl = Some(tp);
+                            ui.close_menu();
+                        }
                     }
-                }
-            });
-            ui.menu_button(format!("▦ {}", t(l, "table")), |ui| {
+                },
+            );
+            ui.menu_button(icons::with_label(icons::TABLE, t(l, "table")), |ui| {
                 if let Some((uid, r, c, nr, nc, al)) = cell_info {
                     let mut ops = vec![];
                     table_menu(ui, l, r, c, nr, nc, al, &mut ops);
@@ -762,6 +894,8 @@ impl App {
                 self.insert_after_active(Block::new(Kind::Rule));
             }
             Some(InsAct::Toc) => self.insert_toc(),
+            Some(InsAct::Header) => self.edit_header(),
+            Some(InsAct::Footer) => self.edit_footer(),
             None => {}
         }
     }
@@ -809,13 +943,17 @@ impl App {
         let mut lang_act: Option<String> = None;
         let lang_names = highlight::language_names().to_vec();
         self.tools_panel(ctx, |app, ui| {
-            for (al, sym, key) in [
-                (crate::model::Align::Left, "⯇", "align_left"),
-                (crate::model::Align::Center, "≡", "align_center"),
-                (crate::model::Align::Right, "⯈", "align_right"),
+            for (al, icon, key) in [
+                (crate::model::Align::Left, icons::ALIGN_LEFT, "align_left"),
+                (
+                    crate::model::Align::Center,
+                    icons::ALIGN_CENTER,
+                    "align_center",
+                ),
+                (crate::model::Align::Right, icons::ALIGN_RIGHT, "align_right"),
             ] {
                 if ui
-                    .selectable_label(cur_align == al, sym)
+                    .selectable_label(cur_align == al, icon)
                     .on_hover_text(t(l, key))
                     .clicked()
                 {
@@ -828,11 +966,11 @@ impl App {
                 150 => "1.5",
                 200 => "2.0",
                 0 => "1.0",
-                _ => "↕",
+                _ => "—",
             };
             egui::ComboBox::from_id_salt("line_spacing")
-                .selected_text(format!("↕ {line_label}"))
-                .width(70.0)
+                .selected_text(format!("{} {line_label}", icons::LINE_SPACING))
+                .width(78.0)
                 .show_ui(ui, |ui| {
                     for (v, label) in [
                         (0u8, "1.0"),
@@ -898,7 +1036,12 @@ impl App {
                     });
             }
             ui.separator();
-            if rib_btn(ui, "📐", t(l, "page_setup"), t(l, "page_setup")) {
+            if rib_btn(
+                ui,
+                icons::PAGE_SETUP,
+                t(l, "page_setup"),
+                t(l, "page_setup"),
+            ) {
                 open_page_setup = true;
             }
         });
@@ -925,13 +1068,13 @@ impl App {
         let mut jump: Option<u64> = None;
         let heads = self.headings();
         self.tools_panel(ctx, |_app, ui| {
-            if rib_btn(ui, "☰", t(l, "insert_toc"), t(l, "insert_toc")) {
+            if rib_btn(ui, icons::TOC, t(l, "insert_toc"), t(l, "insert_toc")) {
                 toc = true;
             }
             if !heads.is_empty() {
                 ui.separator();
                 egui::ComboBox::from_id_salt("ref_jump")
-                    .selected_text(format!("⤓ {}", t(l, "navigator")))
+                    .selected_text(icons::with_label(icons::NAVIGATOR, t(l, "navigator")))
                     .width(180.0)
                     .show_ui(ui, |ui| {
                         for (uid, lvl, txt) in &heads {
@@ -940,7 +1083,13 @@ impl App {
                                 "  ".repeat((*lvl as usize).saturating_sub(1)),
                                 txt
                             );
-                            if ui.selectable_label(false, label).clicked() {
+                            if ui
+                                .selectable_label(
+                                    false,
+                                    icons::with_label(icons::HEADING, &label),
+                                )
+                                .clicked()
+                            {
                                 jump = Some(*uid);
                             }
                         }
@@ -971,23 +1120,32 @@ impl App {
             .sum();
         let chars: usize = self.doc.blocks.iter().map(|b| b.styles.len()).sum();
         self.tools_panel(ctx, |app, ui| {
-            if rib_btn(ui, "🔍", t(l, "find_replace"), t(l, "find_replace")) {
+            if rib_btn(ui, icons::FIND, t(l, "find_replace"), t(l, "find_replace")) {
                 find = true;
             }
             ui.separator();
             if ui
                 .add_enabled(
                     app.format_clip.is_some(),
-                    egui::Button::new(format!("📋🖌 {}", t(l, "paste_format"))),
+                    egui::Button::new(icons::with_label(
+                        icons::PASTE_FORMAT,
+                        t(l, "paste_format"),
+                    )),
                 )
                 .clicked()
             {
                 pastefmt = true;
             }
-            if ui.button(format!("🖌 {}", t(l, "copy_format"))).clicked() {
+            if ui
+                .button(icons::with_label(icons::COPY_FORMAT, t(l, "copy_format")))
+                .clicked()
+            {
                 copyfmt = true;
             }
-            if ui.button(format!("🧹 {}", t(l, "clear_format"))).clicked() {
+            if ui
+                .button(icons::with_label(icons::CLEAR_FORMAT, t(l, "clear_format")))
+                .clicked()
+            {
                 clear = true;
             }
             ui.separator();
@@ -1030,16 +1188,28 @@ impl App {
         let mut page_setup = false;
         let mut zoom_act: Option<u8> = None; // 1 = +, 2 = -, 0 = reset
         self.tools_panel(ctx, |app, ui| {
-            ui.radio_value(&mut mode, ViewMode::Page, t(l, "mode_page"));
-            ui.radio_value(&mut mode, ViewMode::Web, t(l, "mode_web"));
+            ui.radio_value(
+                &mut mode,
+                ViewMode::Page,
+                icons::with_label(icons::PAGE, t(l, "mode_page")),
+            );
+            ui.radio_value(
+                &mut mode,
+                ViewMode::Web,
+                icons::with_label(icons::WEB, t(l, "mode_web")),
+            );
             ui.separator();
-            if rib_btn(ui, "➕", t(l, "zoom_in"), t(l, "zoom_in")) {
+            if rib_btn(ui, icons::ZOOM_IN, t(l, "zoom_in"), t(l, "zoom_in")) {
                 zoom_act = Some(1);
             }
-            if ui.button("100%").clicked() {
+            if ui
+                .button(icons::with_label(icons::ZOOM_RESET, "100%"))
+                .on_hover_text(t(l, "zoom_reset"))
+                .clicked()
+            {
                 zoom_act = Some(0);
             }
-            if rib_btn(ui, "➖", t(l, "zoom_out"), t(l, "zoom_out")) {
+            if rib_btn(ui, icons::ZOOM_OUT, t(l, "zoom_out"), t(l, "zoom_out")) {
                 zoom_act = Some(2);
             }
             ui.separator();
@@ -1048,18 +1218,44 @@ impl App {
             ui.checkbox(&mut props, t(l, "properties"));
             ui.separator();
             ui.checkbox(&mut src, t(l, "source"));
-            if rib_btn(ui, "📐", t(l, "page_setup"), t(l, "page_setup")) {
+            if rib_btn(
+                ui,
+                icons::PAGE_SETUP,
+                t(l, "page_setup"),
+                t(l, "page_setup"),
+            ) {
                 page_setup = true;
             }
             ui.separator();
             ui.label(t(l, "theme"));
-            ui.radio_value(&mut theme, UiTheme::Light, t(l, "theme_light"));
-            ui.radio_value(&mut theme, UiTheme::Dark, t(l, "theme_dark"));
+            ui.radio_value(
+                &mut theme,
+                UiTheme::Light,
+                icons::with_label(icons::THEME_LIGHT, t(l, "theme_light")),
+            );
+            ui.radio_value(
+                &mut theme,
+                UiTheme::Dark,
+                icons::with_label(icons::THEME_DARK, t(l, "theme_dark")),
+            );
             ui.separator();
             ui.label(t(l, "density"));
-            ui.radio_value(&mut density, UiDensity::Compact, t(l, "density_compact"));
-            ui.radio_value(&mut density, UiDensity::Balanced, t(l, "density_normal"));
-            ui.radio_value(&mut density, UiDensity::Comfortable, t(l, "density_relaxed"));
+            for d in [
+                UiDensity::Compact,
+                UiDensity::Balanced,
+                UiDensity::Comfortable,
+            ] {
+                let label = match d {
+                    UiDensity::Compact => t(l, "density_compact"),
+                    UiDensity::Balanced => t(l, "density_normal"),
+                    UiDensity::Comfortable => t(l, "density_relaxed"),
+                };
+                ui.radio_value(
+                    &mut density,
+                    d,
+                    icons::with_label(super::chrome::density_icon(d), label),
+                );
+            }
             ui.separator();
             egui::ComboBox::from_id_salt("ui_lang")
                 .selected_text(app.lang.name())
@@ -1107,4 +1303,6 @@ enum InsAct {
     Link,
     Rule,
     Toc,
+    Header,
+    Footer,
 }

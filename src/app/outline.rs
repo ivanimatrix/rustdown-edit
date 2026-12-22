@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::i18n::t;
+use crate::icons;
 use egui::{Align, Layout, RichText};
 
 impl App {
@@ -10,6 +11,7 @@ impl App {
         self.doc
             .blocks
             .iter()
+            .filter(|b| b.zone == Zone::Body)
             .filter_map(|b| match b.kind {
                 Kind::Heading(n) => Some((
                     b.uid,
@@ -24,7 +26,7 @@ impl App {
     /// Busca el bloque de encabezado cuyo ancla GFM única coincide con `anchor`.
     pub(super) fn heading_uid_by_anchor(&self, anchor: &str) -> Option<u64> {
         let mut used = std::collections::HashMap::new();
-        for b in &self.doc.blocks {
+        for b in self.doc.body_blocks() {
             if matches!(b.kind, Kind::Heading(_)) {
                 let id = crate::markdown::unique_heading_id(
                     b.text.lines().next().unwrap_or(""),
@@ -74,7 +76,7 @@ impl App {
                     ui.strong(t(l, "navigator"));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
-                            .small_button("«")
+                            .small_button(icons::COLLAPSE_LEFT)
                             .on_hover_text(t(l, "navigator"))
                             .clicked()
                         {
@@ -101,7 +103,11 @@ impl App {
                                     };
                                     let size = (16.0 - level as f32).clamp(11.0, 15.0);
                                     let strong = level <= 2;
-                                    let mut rt = RichText::new(label).size(size);
+                                    let mut rt = RichText::new(icons::with_label(
+                                        icons::HEADING,
+                                        &label,
+                                    ))
+                                    .size(size);
                                     if strong {
                                         rt = rt.strong();
                                     }
@@ -114,10 +120,16 @@ impl App {
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button(t(l, "insert_toc")).clicked() {
+                    if ui
+                        .button(icons::with_label(icons::TOC, t(l, "insert_toc")))
+                        .clicked()
+                    {
                         do_toc = true;
                     }
-                    if ui.button(t(l, "find_replace")).clicked() {
+                    if ui
+                        .button(icons::with_label(icons::FIND, t(l, "find_replace")))
+                        .clicked()
+                    {
                         toggle_find = true;
                     }
                 });
@@ -182,11 +194,10 @@ impl App {
             toc.push(item);
         }
         self.begin_change(true);
-        let at = self
-            .active_idx()
-            .map(|i| i + 1)
-            .unwrap_or(0)
-            .min(self.doc.blocks.len());
+        let at = match self.active_idx() {
+            Some(i) if self.doc.blocks[i].zone == Zone::Body => i + 1,
+            _ => self.doc.body_insert_index(),
+        };
         self.doc.blocks.splice(at..at, toc);
     }
 }

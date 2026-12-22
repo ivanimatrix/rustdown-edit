@@ -5,6 +5,25 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado usa [SemVer](https://semver.org/lang/es/).
 
+## [0.1.3] - 2026-12-21
+
+### Añadido
+
+- Cabeceras y pies de página enriquecidos editables directamente en la hoja, como en Word: admiten texto con formato, imágenes, tablas, listas y demás bloques del cuerpo, conservan los marcadores `{page}`, `{pages}`, `{title}` y `{date}` y se exportan a HTML y DOCX (y su texto a PDF).
+- Persistencia Markdown de cabeceras/pies enriquecidos entre marcadores `<!-- md:header -->` / `<!-- md:footer -->`, independiente de la numeración y búsqueda del cuerpo.
+- Botones **Insertar cabecera** e **Insertar pie** en la pestaña **Insertar** y etiquetas localizadas en español, inglés, portugués y francés.
+- Bandas visuales con fondo y borde propios para distinguir la cabecera y el pie del cuerpo en el editor, con los mismos márgenes horizontales que el texto principal.
+- Alineación de texto (izquierda, centro, derecha) en los bloques de cabecera y pie, aplicada en el editor y en las exportaciones HTML, DOCX y PDF.
+
+### Cambiado
+
+- Los diálogos de **Configurar página** y **Propiedades** gestionan la cabecera y el pie como zonas editables del documento en lugar de campos de texto plano, manteniendo compatibilidad con el formato legado del *front matter*.
+- Versión actualizada a `0.1.3`.
+
+### Corregido
+
+- Iconos de toda la interfaz unificados con una fuente **Bootstrap Icons** incrustada (MIT): se eliminaron emojis y símbolos ausentes o defectuosos en los botones de la barra principal, la cinta, los paneles, los menús y los diálogos, y las acciones con texto incorporan ahora su icono correspondiente.
+
 ## [0.1.2] - 2026-12-20
 
 ### Añadido
@@ -83,7 +102,8 @@ Primera versión pública de **rustdown-edit**.
 
 - Nombre oficial del proyecto y del ejecutable: `rustdown-edit`.
 
-[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.2...HEAD
+[Sin publicar]: https://github.com/ivanimatrix/rustdown-edit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.3
 [0.1.2]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.2
 [0.1.1]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ivanimatrix/rustdown-edit/releases/tag/v0.1.0

@@ -147,6 +147,9 @@ pub struct App {
     #[cfg(test)]
     /// (solo pruebas) ítems del desplegable de tamaño de la cinta: (pt, rect).
     pub(crate) dbg_ribbon_size_items: Vec<(u8, egui::Rect)>,
+    #[cfg(test)]
+    /// (solo pruebas) bandas visuales de cabecera/pie dibujadas: (zona, rect).
+    pub(crate) dbg_zone_bands: Vec<(Zone, egui::Rect)>,
 }
 
 /// Estado visible de la comprobación de actualizaciones.
@@ -262,6 +265,8 @@ impl App {
             dbg_ribbon_size_rect: None,
             #[cfg(test)]
             dbg_ribbon_size_items: Vec::new(),
+            #[cfg(test)]
+            dbg_zone_bands: Vec::new(),
         };
         if recovered {
             app.dirty = true;
@@ -353,7 +358,8 @@ impl App {
             self.begin_change(true);
             let nb = Block::new(Kind::Para);
             let u = nb.uid;
-            self.doc.blocks.push(nb);
+            let at = self.doc.body_insert_index();
+            self.doc.blocks.insert(at, nb);
             self.focus_uid(u, 0, 0);
             return;
         }
@@ -368,7 +374,8 @@ impl App {
                 self.begin_change(true);
                 let nb = Block::new(Kind::Para);
                 let u = nb.uid;
-                self.doc.blocks.push(nb);
+                let at = self.doc.body_insert_index();
+                self.doc.blocks.insert(at, nb);
                 self.focus_uid(u, 0, 0);
             } else if let Some(b) = self.doc.blocks.last() {
                 let (u, n) = (b.uid, b.styles.len());
@@ -423,13 +430,88 @@ impl App {
         self.focus_uid(u, 0, 0);
     }
 
-    pub(super) fn insert_after_active(&mut self, b: Block) {
+    pub(super) fn insert_after_active(&mut self, mut b: Block) {
         self.begin_change(true);
+        // El bloque nuevo hereda la zona del bloque activo (cuerpo, cabecera o pie).
+        let zone = self
+            .active_idx()
+            .map(|i| self.doc.blocks[i].zone)
+            .unwrap_or(Zone::Body);
+        b.zone = zone;
         let at = self
             .active_idx()
             .map(|i| i + 1)
-            .unwrap_or(self.doc.blocks.len());
+            .unwrap_or_else(|| self.doc.body_insert_index());
         self.doc.blocks.insert(at, b);
+    }
+
+    /// Inserta cabecera (o enfoca la existente). Convierte el texto legado del
+    /// front matter en un bloque editable la primera vez.
+    pub(super) fn edit_header(&mut self) {
+        self.open_zone(Zone::Header);
+    }
+
+    /// Inserta pie de página (o enfoca el existente).
+    pub(super) fn edit_footer(&mut self) {
+        self.open_zone(Zone::Footer);
+    }
+
+    fn open_zone(&mut self, zone: Zone) {
+        if let Some(b) = self.doc.blocks.iter().find(|b| b.zone == zone) {
+            let (u, n) = (b.uid, b.styles.len());
+            self.focus_uid(u, n, n);
+            return;
+        }
+        self.begin_change(true);
+        let legacy = match zone {
+            Zone::Header => std::mem::take(&mut self.doc.settings.header),
+            Zone::Footer => std::mem::take(&mut self.doc.settings.footer),
+            Zone::Body => String::new(),
+        };
+        let mut b = if legacy.trim().is_empty() {
+            let mut b = Block::new(Kind::Para);
+            b.zone = zone;
+            b
+        } else {
+            let mut b = Block::from_text(Kind::Para, &legacy);
+            b.zone = zone;
+            b
+        };
+        b.zone = zone;
+        let uid = b.uid;
+        let n = b.styles.len();
+        let at = match zone {
+            Zone::Header => 0,
+            Zone::Footer => self.doc.blocks.len(),
+            Zone::Body => self.doc.body_insert_index(),
+        };
+        self.doc.blocks.insert(at, b);
+        self.focus_uid(uid, n, n);
+    }
+
+    /// Elimina todos los bloques de una zona (cabecera o pie) y su texto legado.
+    pub(super) fn remove_zone(&mut self, zone: Zone) {
+        if zone == Zone::Body {
+            return;
+        }
+        self.begin_change(true);
+        let active_zone = self.active_idx().map(|i| self.doc.blocks[i].zone);
+        self.doc.blocks.retain(|b| b.zone != zone);
+        match zone {
+            Zone::Header => self.doc.settings.header.clear(),
+            Zone::Footer => self.doc.settings.footer.clear(),
+            Zone::Body => {}
+        }
+        if active_zone == Some(zone) {
+            self.active = None;
+            self.doc_sel = None;
+            self.focus_first();
+        }
+        if !self.doc.blocks.iter().any(|b| b.zone == Zone::Body) {
+            let mut b = Block::new(Kind::Para);
+            b.zone = Zone::Body;
+            self.doc.blocks.insert(self.doc.body_insert_index(), b);
+        }
     }
 
     pub(super) fn do_undo(&mut self) {
@@ -712,6 +794,11 @@ impl App {
         &self.dbg_ribbon_size_items
     }
 
+    /// Bandas visuales de cabecera/pie dibujadas en el último fotograma.
+    pub fn zone_bands_for_test(&self) -> &[(Zone, egui::Rect)] {
+        &self.dbg_zone_bands
+    }
+
     /// Formato pendiente del cursor: (uid del bloque, tamaño) si hay alguno.
     pub fn pending_fmt_size_for_test(&self) -> Option<(u64, u8)> {
         self.pending.as_ref().map(|(u, f)| (*u, f.size))
@@ -895,6 +982,23 @@ impl App {
     }
     pub fn insert_toc_for_test(&mut self) {
         self.insert_toc();
+    }
+    pub fn edit_header_for_test(&mut self) {
+        self.edit_header();
+    }
+    pub fn edit_footer_for_test(&mut self) {
+        self.edit_footer();
+    }
+    pub fn remove_zone_for_test(&mut self, zone: Zone) {
+        self.remove_zone(zone);
+    }
+    pub fn requested_zone_for_test(&self) -> Option<Zone> {
+        let (uid, _, _) = self.focus_req?;
+        self.doc
+            .blocks
+            .iter()
+            .find(|b| b.uid == uid)
+            .map(|b| b.zone)
     }
     pub fn heading_uid_by_anchor_for_test(&self, anchor: &str) -> Option<u64> {
         self.heading_uid_by_anchor(anchor)

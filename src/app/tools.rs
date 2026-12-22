@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::i18n::t;
+use crate::icons;
 use crate::range::{block_char_len, Pos};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +33,15 @@ impl Template {
 
     pub fn from_key(key: &str) -> Option<Template> {
         Template::ALL.into_iter().find(|t| t.key() == key)
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Template::Report => icons::TEMPLATE_REPORT,
+            Template::Letter => icons::TEMPLATE_LETTER,
+            Template::Article => icons::TEMPLATE_ARTICLE,
+            Template::Minutes => icons::TEMPLATE_MINUTES,
+        }
     }
 }
 
@@ -116,9 +126,13 @@ impl App {
         let at = if blank_doc {
             0
         } else if let Some(i) = self.active_idx() {
-            i + 1
+            if self.doc.blocks[i].zone == Zone::Body {
+                i + 1
+            } else {
+                self.doc.body_insert_index()
+            }
         } else {
-            self.doc.blocks.len()
+            self.doc.body_insert_index()
         };
         let first_pos = Pos::new(blocks[0].uid, block_char_len(&blocks[0]));
         self.begin_change(true);

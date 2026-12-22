@@ -3413,8 +3413,8 @@ mod window_frame {
     #[test]
     fn app_title_includes_name_and_version() {
         assert_eq!(APP_NAME, "rustdown-edit");
-        assert_eq!(APP_VERSION, "0.1.2");
-        assert_eq!(APP_TITLE, "rustdown-edit v0.1.2");
+        assert_eq!(APP_VERSION, "0.1.3");
+        assert_eq!(APP_TITLE, "rustdown-edit v0.1.3");
     }
 
     #[test]
@@ -3444,7 +3444,7 @@ mod window_frame {
         });
         let title = title.expect("debe fijar el título de la ventana");
         assert!(
-            title.contains("rustdown-edit v0.1.2"),
+            title.contains("rustdown-edit v0.1.3"),
             "título sin nombre/versión: {title:?}"
         );
     }
@@ -3483,7 +3483,25 @@ mod window_frame {
 }
 
 mod header_footer_export {
+    use crate::app::App;
     use crate::{export, markdown, model::*, sysfonts::SysFonts};
+    use egui::RawInput;
+
+    fn run(ctx: &egui::Context, app: &mut App) {
+        let mut raw = RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1200.0, 900.0),
+        ));
+        raw.time = Some(0.0);
+        let _ = ctx.run(raw, |ctx| app.frame(ctx));
+    }
+
+    fn warm(ctx: &egui::Context, app: &mut App) {
+        for _ in 0..4 {
+            run(ctx, app);
+        }
+    }
 
     fn doc_with_pages(header: &str, footer: &str, skip_pages: u32) -> Doc {
         let mut d = markdown::parse("# Informe de prueba\n\nPrimer párrafo.\n");
@@ -3586,6 +3604,230 @@ mod header_footer_export {
     }
 
     #[test]
+    fn rich_header_footer_roundtrip_with_rich_elements() {
+        let src = "---
+page: A4
+---
+
+<!-- md:header -->
+
+## **Cabecera** {title}
+
+![Logo](logo.png \"50%\")
+
+<!-- /md:header -->
+
+# Cuerpo
+
+Texto del cuerpo.
+
+<!-- md:footer -->
+
+Pie **enriquecido** con lista:
+
+- uno
+- dos
+
+| A | B |
+|---|---|
+| 1 | 2 |
+
+<!-- /md:footer -->
+";
+        let d = markdown::parse(src);
+        assert!(d.has_rich_header(), "cabecera enriquecida detectada");
+        assert!(d.has_rich_footer(), "pie enriquecido detectado");
+        assert!(d.settings.header.is_empty());
+        assert!(d.settings.footer.is_empty());
+        // El cuerpo solo contiene los bloques del cuerpo.
+        assert_eq!(d.body_blocks().count(), 2);
+        assert!(d
+            .header_blocks()
+            .any(|b| b.kind == Kind::Heading(2) && b.text.contains("Cabecera")));
+        assert!(d
+            .header_blocks()
+            .any(|b| b.kind == Kind::Image && b.image.as_ref().unwrap().src == "logo.png"));
+        assert!(d.footer_blocks().any(|b| b.kind == Kind::Table));
+        assert!(d.footer_blocks().any(|b| b.kind == Kind::Ordered || b.kind == Kind::Bullet));
+        assert_eq!(
+            d.effective_header_text(),
+            "Cabecera {title}\nLogo",
+            "texto plano de la cabecera (incluye leyenda de imagen)"
+        );
+
+        let out = markdown::serialize(&d);
+        assert!(out.contains("<!-- md:header -->"), "{out}");
+        assert!(out.contains("<!-- /md:header -->"), "{out}");
+        assert!(out.contains("<!-- md:footer -->"), "{out}");
+        assert!(out.contains("<!-- /md:footer -->"), "{out}");
+        assert!(!out.contains("header: \""), "no se duplica el front matter legado: {out}");
+        assert!(!out.contains("footer: \""), "no se duplica el front matter legado: {out}");
+        let d2 = markdown::parse(&out);
+        assert_eq!(markdown::serialize(&d2), out, "roundtrip estable");
+        assert!(d2.has_rich_header() && d2.has_rich_footer());
+        assert_eq!(d2.body_blocks().count(), 2);
+        let hb = d2
+            .header_blocks()
+            .find(|b| b.kind == Kind::Heading(2))
+            .unwrap();
+        assert!(hb.styles.iter().any(|f| f.bold), "conserva negrita en cabecera");
+        assert_eq!(d2.footer_blocks().filter(|b| b.kind.is_list()).count(), 2);
+    }
+
+    #[test]
+    fn rich_header_footer_html_docx_and_plain_text() {
+        let src = "---
+page: A4
+---
+
+<!-- md:header -->
+
+**CabeceraRica** {title}
+
+<!-- /md:header -->
+
+# CuerpoUnico
+
+Contenido.
+
+<!-- md:footer -->
+
+PieRico {page}
+
+| Col1 | Col2 |
+|---|---|
+| DatoA | DatoB |
+
+<!-- /md:footer -->
+";
+        let d = markdown::parse(src);
+        let html = export::to_html(&d, None);
+        assert!(
+            html.contains("<header class=\"doc-header\"><p style=\"text-align:left\"><strong>CabeceraRica</strong> CuerpoUnico</p>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<footer class=\"doc-footer\"><p style=\"text-align:left\">PieRico 1</p>"),
+            "{html}"
+        );
+        assert!(html.contains("<table>") && html.contains("DatoA"), "{html}");
+        // La cabecera/pie enriquecidos no se inyectan en el cuerpo.
+        assert_eq!(html.matches("<h1").count(), 1, "{html}");
+        assert_eq!(html.matches("<table>").count(), 1, "{html}");
+
+        let plain = export::to_text(&d);
+        assert!(plain.contains("CUERPOUNICO"));
+        assert!(!plain.contains("CabeceraRica"), "el texto plano mantiene el cuerpo: {plain}");
+
+        let sys = SysFonts::load();
+        let dir = std::env::temp_dir().join("mdedit_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rich_hf.docx");
+        export::to_docx(&d, Some(&sys), &path, None).unwrap();
+        let parsed = docx_rs::read_docx(&std::fs::read(&path).unwrap()).unwrap();
+        let sp = &parsed.document.section_property;
+        let h = format!("{:?}", sp.header);
+        assert!(h.contains("CabeceraRica") && h.contains("CuerpoUnico"), "{h}");
+        let f = format!("{:?}", sp.footer);
+        assert!(f.contains("PieRico"), "{f}");
+        assert!(f.contains("DatoA") && f.contains("DatoB"), "{f}");
+        assert!(f.contains("Table"), "tabla en el pie de DOCX: {f}");
+    }
+
+    #[test]
+    fn zone_markers_require_standalone_html_blocks_and_legacy_still_works() {
+        // Un comentario dentro de texto normal o de código no cambia de zona.
+        let src = "Texto <!-- md:header --> normal\n\n```\n<!-- md:footer -->\n```\n";
+        let d = markdown::parse(src);
+        assert!(!d.has_rich_header());
+        assert!(!d.has_rich_footer());
+        assert_eq!(d.body_blocks().count(), 2);
+
+        // La cabecera legada del front matter se sigue leyendo y exportando.
+        let mut legacy = markdown::parse("# T\n\nCuerpo\n");
+        legacy.settings.header = "Legado {page}".into();
+        legacy.settings.footer = "PieLegado".into();
+        let html = export::to_html(&legacy, None);
+        assert!(html.contains("<header class=\"doc-header\">Legado 1</header>"), "{html}");
+        assert!(html.contains("<footer class=\"doc-footer\">PieLegado</footer>"), "{html}");
+        let round = markdown::parse(&markdown::serialize(&legacy));
+        assert_eq!(round.settings.header, "Legado {page}");
+        assert_eq!(round.settings.footer, "PieLegado");
+    }
+
+    #[test]
+    fn app_edit_header_footer_converts_legacy_and_targets_zone() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::App::with_ctx(&ctx);
+        app.load_for_test(
+            "---\nheader: \"Legado {page}\"\nfooter: \"PieLegado\"\n---\n\nCuerpo\n",
+        );
+        app.edit_header_for_test();
+        {
+            let d = app.doc_for_test();
+            assert!(d.settings.header.is_empty(), "el texto legado pasa a bloque");
+            assert_eq!(d.header_blocks().count(), 1);
+            assert_eq!(d.blocks[0].zone, Zone::Header);
+            assert_eq!(d.blocks[0].text, "Legado {page}");
+            assert_eq!(d.body_blocks().count(), 1);
+        }
+        assert_eq!(app.requested_zone_for_test(), Some(Zone::Header));
+        // Volver a pulsar «Insertar cabecera» enfoca el bloque existente, sin duplicarlo.
+        app.edit_header_for_test();
+        assert_eq!(app.doc_for_test().header_blocks().count(), 1);
+
+        app.edit_footer_for_test();
+        {
+            let d = app.doc_for_test();
+            assert!(d.settings.footer.is_empty());
+            assert_eq!(d.footer_blocks().count(), 1);
+            assert_eq!(d.blocks.last().unwrap().zone, Zone::Footer);
+            assert_eq!(d.blocks.last().unwrap().text, "PieLegado");
+        }
+        assert_eq!(app.requested_zone_for_test(), Some(Zone::Footer));
+
+        app.remove_zone_for_test(Zone::Header);
+        let d = app.doc_for_test();
+        assert!(!d.has_rich_header());
+        assert!(d.has_rich_footer());
+        assert_eq!(d.body_blocks().count(), 1);
+        let md = markdown::serialize(d);
+        assert!(!md.contains("md:header"), "{md}");
+        assert!(md.contains("md:footer"), "{md}");
+    }
+
+    #[test]
+    fn numbering_is_independent_per_zone() {
+        let src = "<!-- md:header -->\n\n1. cabecera\n\n<!-- /md:header -->\n\n1. cuerpo uno\n2. cuerpo dos\n\n<!-- md:footer -->\n\n1. pie\n\n<!-- /md:footer -->\n";
+        let d = markdown::parse(src);
+        let nums = d.numbering();
+        let hdr: Vec<usize> = d
+            .blocks
+            .iter()
+            .zip(nums.iter())
+            .filter(|(b, _)| b.zone == Zone::Header)
+            .map(|(_, n)| *n)
+            .collect();
+        let body: Vec<usize> = d
+            .blocks
+            .iter()
+            .zip(nums.iter())
+            .filter(|(b, _)| b.zone == Zone::Body)
+            .map(|(_, n)| *n)
+            .collect();
+        let ftr: Vec<usize> = d
+            .blocks
+            .iter()
+            .zip(nums.iter())
+            .filter(|(b, _)| b.zone == Zone::Footer)
+            .map(|(_, n)| *n)
+            .collect();
+        assert_eq!(hdr, vec![1]);
+        assert_eq!(body, vec![1, 2]);
+        assert_eq!(ftr, vec![1]);
+    }
+
+    #[test]
     fn pdf_header_footer_and_page_count_placeholders() {
         let sys = SysFonts::load();
         if sys.sans.is_empty() {
@@ -3620,5 +3862,305 @@ mod header_footer_export {
         assert_eq!(lopdf::Document::load(&p_skip).unwrap().get_pages().len(), plain_pages);
         assert_ne!(bytes_hf, bytes_skip, "omitir la primera página cambia el PDF");
         assert_ne!(std::fs::read(&p_plain).unwrap(), bytes_hf, "la cabecera/pie se dibuja en el PDF");
+    }
+
+    #[test]
+    fn editor_draws_distinct_bands_for_header_and_footer() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx);
+        app.load_for_test(
+            "<!-- md:header -->\n\nCabecera visible\n\n<!-- /md:header -->\n\nCuerpo visible\n\n<!-- md:footer -->\n\nPie visible\n\n<!-- /md:footer -->\n",
+        );
+        warm(&ctx, &mut app);
+        let bands = app.zone_bands_for_test().to_vec();
+        assert_eq!(bands.len(), 2, "bandas de cabecera y pie: {bands:?}");
+        assert_eq!(bands[0].0, Zone::Header);
+        assert_eq!(bands[1].0, Zone::Footer);
+        let hb = bands[0].1;
+        let fb = bands[1].1;
+        assert!(hb.height() > 20.0 && fb.height() > 20.0, "{hb:?} {fb:?}");
+        assert!(hb.bottom() <= fb.top(), "cabecera antes del pie");
+        let d = app.doc_for_test();
+        let hi = d.blocks.iter().position(|b| b.zone == Zone::Header).unwrap();
+        let bi = d.blocks.iter().position(|b| b.zone == Zone::Body).unwrap();
+        let fi = d.blocks.iter().position(|b| b.zone == Zone::Footer).unwrap();
+        let hr = app.block_rect_for_test(hi).unwrap();
+        let br = app.block_rect_for_test(bi).unwrap();
+        let fr = app.block_rect_for_test(fi).unwrap();
+        assert!(hb.contains_rect(hr), "el bloque de cabecera va dentro de su banda: {hb:?} {hr:?}");
+        assert!(fb.contains_rect(fr), "el bloque del pie va dentro de su banda: {fb:?} {fr:?}");
+        assert!(!hb.contains_rect(br) && !fb.contains_rect(br), "el cuerpo queda fuera de las bandas");
+        // Los bloques de cabecera/pie y sus bandas comparten los márgenes
+        // izquierdo y derecho del cuerpo (no invaden el margen de la hoja).
+        let eps = 1.5;
+        assert!(
+            (hr.left() - br.left()).abs() < eps && (hr.right() - br.right()).abs() < eps,
+            "márgenes horizontales de cabecera y cuerpo: {hr:?} {br:?}"
+        );
+        assert!(
+            (fr.left() - br.left()).abs() < eps && (fr.right() - br.right()).abs() < eps,
+            "márgenes horizontales de pie y cuerpo: {fr:?} {br:?}"
+        );
+        assert!(
+            (hb.left() - br.left()).abs() < eps && (hb.right() - br.right()).abs() < eps,
+            "la banda de cabecera coincide con la caja de texto: {hb:?} {br:?}"
+        );
+        assert!(
+            (fb.left() - br.left()).abs() < eps && (fb.right() - br.right()).abs() < eps,
+            "la banda del pie coincide con la caja de texto: {fb:?} {br:?}"
+        );
+        let sheet = app.sheet_rect_for_test();
+        let margin = 25.0 * 96.0 / 25.4;
+        assert!(
+            (hr.left() - sheet.left() - margin).abs() < 2.0
+                && (sheet.right() - hr.right() - margin).abs() < 2.0,
+            "cabecera dentro de los márgenes de la hoja: hoja {sheet:?}, cabecera {hr:?}"
+        );
+        assert!(
+            (fr.left() - sheet.left() - margin).abs() < 2.0
+                && (sheet.right() - fr.right() - margin).abs() < 2.0,
+            "pie dentro de los márgenes de la hoja: hoja {sheet:?}, pie {fr:?}"
+        );
+        assert!(br.top() >= hb.bottom() && br.bottom() <= fb.top(), "el cuerpo queda entre cabecera y pie: {hb:?} {br:?} {fb:?}");
+    }
+
+    #[test]
+    fn header_footer_margins_match_main_text_in_html_docx_and_pdf() {
+        let src = "---\npage: A4\nmargin: 18\n---\n\n<!-- md:header -->\n\nCabecera alineada\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n<!-- /md:header -->\n\nCuerpo alineado\n\n<!-- md:footer -->\n\nPie alineado\n\n<!-- /md:footer -->\n";
+        let d = markdown::parse(src);
+        assert_eq!(d.settings.margin_mm, 18.0);
+
+        // HTML: cabecera, cuerpo y pie comparten el mismo contenedor `.page`
+        // con el relleno de margen; las reglas de cabecera/pie no añaden
+        // desplazamientos horizontales.
+        let html = export::to_html(&d, None);
+        assert!(
+            html.contains("@page { size: 210mm 297mm; margin: 18mm }"),
+            "{html}"
+        );
+        assert!(
+            html.contains("padding:18mm;"),
+            "el relleno de `.page` coincide con el margen: {html}"
+        );
+        let page_open = html.find("<div class=\"page\">").unwrap();
+        let header_at = html.find("<header class=\"doc-header\">").unwrap();
+        let body_at = html.find("<p>Cuerpo alineado</p>").unwrap();
+        let footer_at = html.find("<footer class=\"doc-footer\">").unwrap();
+        let page_close = html.rfind("</div>").unwrap();
+        assert!(
+            page_open < header_at && header_at < body_at && body_at < footer_at && footer_at < page_close,
+            "cabecera, cuerpo y pie dentro de la misma página"
+        );
+        assert!(
+            html.contains("<header class=\"doc-header\"><p style=\"text-align:left\">Cabecera alineada</p>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<footer class=\"doc-footer\"><p style=\"text-align:left\">Pie alineado</p>"),
+            "{html}"
+        );
+        for rule in html
+            .lines()
+            .filter(|l| l.contains(".page .doc-header {") || l.contains(".page .doc-footer {"))
+        {
+            assert!(
+                !rule.contains("margin-left")
+                    && !rule.contains("margin-right")
+                    && !rule.contains("padding-left")
+                    && !rule.contains("padding-right"),
+                "la cabecera/pie no debe tener márgenes horizontales propios: {rule}"
+            );
+        }
+
+        // DOCX: márgenes de sección iguales en los cuatro lados; párrafos de
+        // cabecera/pie sin sangría adicional y tabla con el ancho del cuerpo.
+        let sys = SysFonts::load();
+        let dir = std::env::temp_dir().join("mdedit_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hf_margins.docx");
+        export::to_docx(&d, Some(&sys), &path, None).unwrap();
+        let parsed = docx_rs::read_docx(&std::fs::read(&path).unwrap()).unwrap();
+        let sp = &parsed.document.section_property;
+        let m = (18.0_f32 * 56.6929) as i32;
+        assert_eq!(sp.page_margin.left, m);
+        assert_eq!(sp.page_margin.right, m);
+        assert_eq!(sp.page_margin.top, m);
+        assert_eq!(sp.page_margin.bottom, m);
+        let (_, hdr) = sp.header.as_ref().expect("cabecera DOCX");
+        let (_, ftr) = sp.footer.as_ref().expect("pie DOCX");
+        let hs = format!("{hdr:?}");
+        let fs = format!("{ftr:?}");
+        assert!(
+            hs.contains("indent: None") && !hs.contains("indent: Some"),
+            "cabecera sin sangría horizontal extra: {hs}"
+        );
+        assert!(
+            fs.contains("indent: None") && !fs.contains("indent: Some"),
+            "pie sin sangría horizontal extra: {fs}"
+        );
+        let tw = (210.0_f32 * 56.6929) as i32;
+        let colw = ((tw - 2 * m) / 2).max(500) as usize;
+        assert!(
+            hs.contains(&format!("grid: [{colw}, {colw}]")),
+            "la tabla de cabecera ocupa el ancho del texto principal ({colw}): {hs}"
+        );
+
+        // PDF: la geometría de cabecera/pie usa exactamente el mismo margen
+        // izquierdo/derecho que el área de texto del cuerpo.
+        let (page_w, margin) = (210.0_f64, 18.0_f64);
+        let x_left = export::pdf_hf_line_x(Align::Left, 30.0, page_w, margin);
+        let x_center = export::pdf_hf_line_x(Align::Center, 30.0, page_w, margin);
+        let x_right = export::pdf_hf_line_x(Align::Right, 30.0, page_w, margin);
+        assert!((x_left - margin).abs() < 1e-9, "izquierda en el margen: {x_left}");
+        assert!(
+            (x_right + 30.0 - (page_w - margin)).abs() < 1e-9,
+            "derecha en el margen opuesto: {x_right}"
+        );
+        assert!(
+            (x_center - (margin + (page_w - 2.0 * margin - 30.0) / 2.0)).abs() < 1e-9,
+            "centro dentro de la caja de texto: {x_center}"
+        );
+    }
+
+    #[test]
+    fn header_footer_alignment_works_in_editor_and_exports() {
+        let src = "<!-- md:header -->\n\nCabecera\n\n<!-- /md:header -->\n\nCuerpo\n\n<!-- md:footer -->\n\nPie\n\n<!-- /md:footer -->\n";
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx);
+        app.load_for_test(src);
+        let hi = app
+            .doc_for_test()
+            .blocks
+            .iter()
+            .position(|b| b.zone == Zone::Header)
+            .unwrap();
+        let bi = app
+            .doc_for_test()
+            .blocks
+            .iter()
+            .position(|b| b.zone == Zone::Body)
+            .unwrap();
+        let fi = app
+            .doc_for_test()
+            .blocks
+            .iter()
+            .position(|b| b.zone == Zone::Footer)
+            .unwrap();
+        app.set_active_for_test(hi);
+        app.align_for_test("center");
+        {
+            let d = app.doc_for_test();
+            assert_eq!(d.blocks[hi].align, Align::Center);
+            assert_eq!(d.blocks[bi].align, Align::Left, "el cuerpo no cambia");
+            assert_eq!(d.blocks[fi].align, Align::Left);
+        }
+        app.set_active_for_test(fi);
+        app.align_for_test("right");
+        let d = app.doc_for_test();
+        assert_eq!(d.blocks[hi].align, Align::Center);
+        assert_eq!(d.blocks[fi].align, Align::Right);
+        assert_eq!(d.blocks[fi].zone, Zone::Footer);
+        let md = markdown::serialize(d);
+        assert!(
+            md.contains("<!-- md:header -->\n\n<!-- md:align=center -->\n\nCabecera"),
+            "{md}"
+        );
+        assert!(
+            md.contains("<!-- md:footer -->\n\n<!-- md:align=right -->\n\nPie"),
+            "{md}"
+        );
+        let round = markdown::parse(&md);
+        assert_eq!(
+            round.blocks.iter().find(|b| b.zone == Zone::Header).unwrap().align,
+            Align::Center
+        );
+        assert_eq!(
+            round.blocks.iter().find(|b| b.zone == Zone::Footer).unwrap().align,
+            Align::Right
+        );
+        let html = export::to_html(&round, None);
+        assert!(
+            html.contains("<p style=\"text-align:center\">Cabecera</p>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<p style=\"text-align:right\">Pie</p>"),
+            "{html}"
+        );
+        assert!(html.contains("<p>Cuerpo</p>"), "{html}");
+
+        let sys = SysFonts::load();
+        let dir = std::env::temp_dir().join("mdedit_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hf_align.docx");
+        export::to_docx(&round, Some(&sys), &path, None).unwrap();
+        let parsed = docx_rs::read_docx(&std::fs::read(&path).unwrap()).unwrap();
+        let h = format!("{:?}", parsed.document.section_property.header);
+        let f = format!("{:?}", parsed.document.section_property.footer);
+        assert!(
+            h.contains("alignment: Some(Justification { val: \"center\" })"),
+            "cabecera centrada en DOCX: {h}"
+        );
+        assert!(
+            f.contains("alignment: Some(Justification { val: \"right\" })"),
+            "pie a la derecha en DOCX: {f}"
+        );
+
+        if !sys.sans.is_empty() {
+            let mut left = round.clone();
+            for b in left.blocks.iter_mut().filter(|b| b.zone == Zone::Header) {
+                b.align = Align::Left;
+            }
+            let p_center = dir.join("hf_align_center.pdf");
+            let p_left = dir.join("hf_align_left.pdf");
+            export::to_pdf(&round, &sys, &p_center, None).unwrap();
+            export::to_pdf(&left, &sys, &p_left, None).unwrap();
+            assert!(std::fs::read(&p_center).unwrap().starts_with(b"%PDF-"));
+            assert!(
+                std::fs::read(&p_center).unwrap() != std::fs::read(&p_left).unwrap(),
+                "la alineación de la cabecera cambia el PDF"
+            );
+        }
+    }
+}
+
+mod icons_ui {
+    use crate::egui_fonts::{install_icon_font, ICON_FONT_DATA, ICON_FONT_NAME};
+    use egui::{FontDefinitions, FontFamily};
+
+    #[test]
+    fn bundled_icon_font_covers_every_ui_icon() {
+        let face = ttf_parser::Face::parse(ICON_FONT_DATA, 0)
+            .expect("la fuente de iconos incrustada debe ser un TTF válido");
+        let src = include_str!("icons.rs");
+        let mut rest = src;
+        let mut seen = 0usize;
+        while let Some(pos) = rest.find("\\u{") {
+            let after = &rest[pos + 3..];
+            let end = after.find('}').expect("escape de icono sin cerrar");
+            let cp = u32::from_str_radix(&after[..end], 16).expect("codepoint hex válido");
+            let ch = char::from_u32(cp).expect("codepoint Unicode válido");
+            assert!(
+                face.glyph_index(ch).is_some(),
+                "el glifo U+{cp:04X} ({ch:?}) no existe en bootstrap-icons.ttf"
+            );
+            seen += 1;
+            rest = &after[end + 1..];
+        }
+        assert!(seen >= 100, "se esperaban todos los iconos mapeados, vistos {seen}");
+    }
+
+    #[test]
+    fn icon_font_is_registered_first_in_ui_families() {
+        let mut defs = FontDefinitions::default();
+        install_icon_font(&mut defs);
+        assert!(defs.font_data.contains_key(ICON_FONT_NAME));
+        for fam in [FontFamily::Proportional, FontFamily::Monospace] {
+            let list = defs
+                .families
+                .get(&fam)
+                .expect("familia de interfaz presente");
+            assert_eq!(list.first().map(String::as_str), Some(ICON_FONT_NAME));
+        }
     }
 }

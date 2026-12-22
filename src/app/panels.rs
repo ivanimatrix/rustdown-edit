@@ -6,6 +6,7 @@ use super::edit::BlockAct;
 use super::*;
 use crate::highlight;
 use crate::i18n::t;
+use crate::icons;
 use crate::model::*;
 use egui::{Align, Color32, Layout, RichText, Ui};
 
@@ -32,7 +33,7 @@ impl App {
                     ui.strong(RichText::new(t(l, "properties")).size(14.0));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
-                            .small_button("»")
+                            .small_button(icons::COLLAPSE_RIGHT)
                             .on_hover_text(t(l, "properties"))
                             .clicked()
                         {
@@ -66,8 +67,16 @@ impl App {
         let mut st = self.doc.settings.clone();
         let mut ch = false;
         ui.horizontal(|ui| {
-            ui.radio_value(&mut st.mode, ViewMode::Page, t(l, "mode_page"));
-            ui.radio_value(&mut st.mode, ViewMode::Web, t(l, "mode_web"));
+            ui.radio_value(
+                &mut st.mode,
+                ViewMode::Page,
+                icons::with_label(icons::PAGE, t(l, "mode_page")),
+            );
+            ui.radio_value(
+                &mut st.mode,
+                ViewMode::Web,
+                icons::with_label(icons::WEB, t(l, "mode_web")),
+            );
         });
         ui.horizontal(|ui| {
             ui.label(t(l, "paper")).on_hover_text(t(l, "paper"));
@@ -78,8 +87,16 @@ impl App {
                         ui.selectable_value(&mut st.page, p, p.name());
                     }
                 });
-            ui.radio_value(&mut st.landscape, false, t(l, "portrait"));
-            ui.radio_value(&mut st.landscape, true, t(l, "landscape"));
+            ui.radio_value(
+                &mut st.landscape,
+                false,
+                icons::with_label(icons::PORTRAIT, t(l, "portrait")),
+            );
+            ui.radio_value(
+                &mut st.landscape,
+                true,
+                icons::with_label(icons::LANDSCAPE, t(l, "landscape")),
+            );
         });
         ui.horizontal(|ui| {
             ui.label(t(l, "margins"));
@@ -137,32 +154,45 @@ impl App {
         if ui.checkbox(&mut st.numbering, t(l, "numbering")).changed() {
             ch = true;
         }
-        ui.horizontal(|ui| {
-            ui.label(t(l, "header"));
+        let mut edit_header = false;
+        let mut edit_footer = false;
+        let mut remove_header = false;
+        let mut remove_footer = false;
+        ui.horizontal_wrapped(|ui| {
             if ui
-                .add(
-                    egui::TextEdit::singleline(&mut st.header)
-                        .desired_width(ui.available_width().min(220.0))
-                        .hint_text("{page} / {pages} / {title} / {date}"),
-                )
-                .changed()
+                .button(icons::with_label(icons::EDIT, t(l, "edit_header")))
+                .clicked()
             {
-                ch = true;
+                edit_header = true;
+            }
+            if self.doc.has_rich_header() || !self.doc.settings.header.trim().is_empty() {
+                if ui
+                    .small_button(icons::CLOSE)
+                    .on_hover_text(t(l, "remove_header"))
+                    .clicked()
+                {
+                    remove_header = true;
+                }
             }
         });
-        ui.horizontal(|ui| {
-            ui.label(t(l, "footer"));
+        ui.horizontal_wrapped(|ui| {
             if ui
-                .add(
-                    egui::TextEdit::singleline(&mut st.footer)
-                        .desired_width(ui.available_width().min(220.0))
-                        .hint_text("{page} / {pages} / {title} / {date}"),
-                )
-                .changed()
+                .button(icons::with_label(icons::EDIT, t(l, "edit_footer")))
+                .clicked()
             {
-                ch = true;
+                edit_footer = true;
+            }
+            if self.doc.has_rich_footer() || !self.doc.settings.footer.trim().is_empty() {
+                if ui
+                    .small_button(icons::CLOSE)
+                    .on_hover_text(t(l, "remove_footer"))
+                    .clicked()
+                {
+                    remove_footer = true;
+                }
             }
         });
+        ui.label(RichText::new(t(l, "header_hint")).weak().small());
         ui.horizontal(|ui| {
             ui.label(t(l, "skip_pages"));
             if ui
@@ -182,12 +212,22 @@ impl App {
                 || st.size != self.doc.settings.size
                 || st.lang != self.doc.settings.lang
                 || st.numbering != self.doc.settings.numbering
-                || st.header != self.doc.settings.header
-                || st.footer != self.doc.settings.footer
                 || st.skip_pages != self.doc.settings.skip_pages)
         {
             self.begin_change(false);
             self.doc.settings = st;
+        }
+        if edit_header {
+            self.edit_header();
+        }
+        if edit_footer {
+            self.edit_footer();
+        }
+        if remove_header {
+            self.remove_zone(Zone::Header);
+        }
+        if remove_footer {
+            self.remove_zone(Zone::Footer);
         }
     }
 
@@ -237,15 +277,23 @@ impl App {
                         }
                     });
                 ui.end_row();
-                ui.label("≡");
+                ui.label(icons::ALIGN);
                 ui.horizontal(|ui| {
-                    for (a, sym, key) in [
-                        (crate::model::Align::Left, "⯇", "align_left"),
-                        (crate::model::Align::Center, "≡", "align_center"),
-                        (crate::model::Align::Right, "⯈", "align_right"),
+                    for (a, icon, key) in [
+                        (crate::model::Align::Left, icons::ALIGN_LEFT, "align_left"),
+                        (
+                            crate::model::Align::Center,
+                            icons::ALIGN_CENTER,
+                            "align_center",
+                        ),
+                        (
+                            crate::model::Align::Right,
+                            icons::ALIGN_RIGHT,
+                            "align_right",
+                        ),
                     ] {
                         if ui
-                            .selectable_label(align == a, sym)
+                            .selectable_label(align == a, icon)
                             .on_hover_text(t(l, key))
                             .clicked()
                         {
@@ -254,7 +302,7 @@ impl App {
                     }
                 });
                 ui.end_row();
-                ui.label("↕");
+                ui.label(icons::LINE_SPACING);
                 egui::ComboBox::from_id_salt("props_line")
                     .selected_text(format!("{:.2}", line as f32 / 100.0))
                     .show_ui(ui, |ui| {
@@ -287,10 +335,18 @@ impl App {
                 ui.end_row();
                 ui.label(t(l, "indent"));
                 ui.horizontal(|ui| {
-                    if ui.button("⇤").on_hover_text(t(l, "outdent")).clicked() {
+                    if ui
+                        .button(icons::OUTDENT)
+                        .on_hover_text(t(l, "outdent"))
+                        .clicked()
+                    {
                         self.indent_selection(-1);
                     }
-                    if ui.button("⇥").on_hover_text(t(l, "indent")).clicked() {
+                    if ui
+                        .button(icons::INDENT)
+                        .on_hover_text(t(l, "indent"))
+                        .clicked()
+                    {
                         self.indent_selection(1);
                     }
                     ui.label(format!("{}", indent));
@@ -313,7 +369,10 @@ impl App {
                                 .max_height(260.0)
                                 .show(ui, |ui| {
                                     if ui
-                                        .selectable_label(code_lang.is_empty(), t(l, "plain_text"))
+                                        .selectable_label(
+                                            code_lang.is_empty(),
+                                            icons::with_label(icons::CODE, t(l, "plain_text")),
+                                        )
                                         .clicked()
                                     {
                                         self.set_code_lang(String::new());
@@ -323,7 +382,7 @@ impl App {
                                             .selectable_label(
                                                 highlight::find(&code_lang).map(|s| s.name)
                                                     == Some(*name),
-                                                *name,
+                                                icons::with_label(icons::CODE, name),
                                             )
                                             .clicked()
                                         {
@@ -347,13 +406,22 @@ impl App {
                     self.apply_block_actions(vec![BlockAct::ImageScale(i, sc.clamp(5, 400) as u8)]);
                 }
             });
-            if ui.button(t(l, "edit_image")).clicked() {
+            if ui
+                .button(icons::with_label(icons::IMAGE_EDIT, t(l, "edit_image")))
+                .clicked()
+            {
                 self.image_edit_dialog = Some(i);
             }
         }
         if is_table {
             ui.add_space(4.0);
-            if ui.button(t(l, "table_caption")).clicked() {
+            if ui
+                .button(icons::with_label(
+                    icons::TABLE_CAPTION,
+                    t(l, "table_caption"),
+                ))
+                .clicked()
+            {
                 self.table_caption_dialog = Some(uid);
             }
         }

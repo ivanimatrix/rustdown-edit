@@ -4,6 +4,7 @@ use super::edit::{table_menu, BlockAct, TableOp};
 use super::*;
 use crate::highlight;
 use crate::i18n::t;
+use crate::icons;
 use crate::images;
 use crate::model::*;
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -202,6 +203,69 @@ pub(super) fn build_job_marked(
     job
 }
 
+/// Colores de la banda visual de una zona editable: (fondo, borde, acento).
+fn zone_colors(zone: Zone) -> (Color32, Color32, Color32) {
+    match zone {
+        Zone::Header => (
+            Color32::from_rgb(239, 246, 255),
+            Color32::from_rgb(172, 198, 232),
+            Color32::from_rgb(33, 86, 160),
+        ),
+        Zone::Footer => (
+            Color32::from_rgb(253, 247, 236),
+            Color32::from_rgb(226, 205, 172),
+            Color32::from_rgb(138, 92, 28),
+        ),
+        Zone::Body => (Color32::TRANSPARENT, Color32::TRANSPARENT, Color32::BLACK),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ZoneBand {
+    zone: Zone,
+    top: f32,
+    fill_idx: egui::layers::ShapeIdx,
+    stroke_idx: egui::layers::ShapeIdx,
+}
+
+fn zone_band_rect(
+    top: f32,
+    bottom: f32,
+    content_left: f32,
+    content_w: f32,
+) -> egui::Rect {
+    // La banda ocupa exactamente la caja de texto principal: sus márgenes
+    // izquierdo y derecho coinciden con los del cuerpo.
+    egui::Rect::from_min_max(
+        egui::pos2(content_left, top),
+        egui::pos2(content_left + content_w, bottom.max(top + 1.0)),
+    )
+}
+
+fn close_zone_band(
+    ui: &mut Ui,
+    band: ZoneBand,
+    content_left: f32,
+    content_w: f32,
+    z: f32,
+) -> egui::Rect {
+    ui.add_space(4.0 * z);
+    let rect = zone_band_rect(band.top, ui.cursor().top(), content_left, content_w);
+    let (fill, border, _) = zone_colors(band.zone);
+    let painter = ui.painter();
+    painter.set(band.fill_idx, egui::Shape::rect_filled(rect, 6.0, fill));
+    painter.set(
+        band.stroke_idx,
+        egui::Shape::rect_stroke(
+            rect,
+            6.0,
+            Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        ),
+    );
+    rect
+}
+
 impl App {
     pub(super) fn source_ui(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical()
@@ -283,7 +347,8 @@ impl App {
         let mut any_text_change = false;
         let mut open_url: Option<String> = None;
         let mut jump_link: Option<u64> = None;
-        let hf_preview = if page_mode && st.has_header_footer() {
+        let mut remove_zone: Option<Zone> = None;
+        let hf_preview = if page_mode && self.doc.has_header_footer() {
             Some((
                 crate::export::title_of(&self.doc),
                 crate::header_footer::today_iso(),
@@ -361,6 +426,8 @@ impl App {
         let mut rects: Vec<(u64, egui::Rect)> = vec![];
         let mut content_end = 0.0f32;
         let mut bg_click: Option<egui::Pos2> = None;
+        #[cfg(test)]
+        let mut dbg_zone_bands: Vec<(Zone, egui::Rect)> = vec![];
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(pad);
             // Fondo de la hoja (creado antes que los bloques, así los bloques tienen prioridad).
@@ -382,13 +449,91 @@ impl App {
                         ui.vertical(|ui| {
                             ui.set_width(content_w);
                             ui.spacing_mut().item_spacing.y = 0.0;
+                            let content_left = ui.cursor().left();
                             let n = self.doc.blocks.len();
+                            let mut active_band: Option<ZoneBand> = None;
                             for i in 0..n {
                                 let uid = self.doc.blocks[i].uid;
                                 let kind = self.doc.blocks[i].kind;
+                                let zone = self.doc.blocks[i].zone;
                                 let level = self.doc.blocks[i].level;
                                 let id = Id::new(("blk", uid));
                                 let base_pt = sizes[i];
+                                let prev_zone = if i == 0 {
+                                    None
+                                } else {
+                                    Some(self.doc.blocks[i - 1].zone)
+                                };
+                                // En Word la cabecera y el pie se editan directamente en la hoja:
+                                // se dibujan dentro de una banda con fondo y borde propios que las
+                                // distingue del cuerpo, con su etiqueta y botón para quitarlas.
+                                if prev_zone.is_some() && prev_zone != Some(zone) {
+                                    if let Some(band) = active_band.take() {
+                                        let rect = close_zone_band(
+                                            ui,
+                                            band,
+                                            content_left,
+                                            content_w,
+                                            z,
+                                        );
+                                        #[cfg(test)]
+                                        dbg_zone_bands.push((band.zone, rect));
+                                        ui.add_space(8.0 * z);
+                                    }
+                                }
+                                if zone != Zone::Body && prev_zone != Some(zone) {
+                                    ui.add_space(4.0 * z);
+                                    let top = ui.cursor().top();
+                                    let fill_idx = ui.painter().add(egui::Shape::Noop);
+                                    let stroke_idx = ui.painter().add(egui::Shape::Noop);
+                                    active_band = Some(ZoneBand {
+                                        zone,
+                                        top,
+                                        fill_idx,
+                                        stroke_idx,
+                                    });
+                                    let (_, _, accent) = zone_colors(zone);
+                                    ui.add_space(4.0 * z);
+                                    ui.horizontal(|ui| {
+                                        let zone_icon = if zone == Zone::Header {
+                                            icons::HEADER
+                                        } else {
+                                            icons::FOOTER
+                                        };
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "{} {}",
+                                                zone_icon,
+                                                t(l, zone.key())
+                                            ))
+                                                .size((10.0 * z).max(9.0))
+                                                .strong()
+                                                .color(accent),
+                                        );
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                let tip = t(
+                                                    l,
+                                                    if zone == Zone::Header {
+                                                        "remove_header"
+                                                    } else {
+                                                        "remove_footer"
+                                                    },
+                                                );
+                                                if ui
+                                                    .small_button(icons::CLOSE)
+                                                    .on_hover_text(tip)
+                                                    .clicked()
+                                                {
+                                                    remove_zone = Some(zone);
+                                                }
+                                            },
+                                        );
+                                    });
+                                    ui.separator();
+                                    ui.add_space(4.0 * z);
+                                }
                                 ui.add_space(match kind {
                                     Kind::Heading(h) => (12.0 - h as f32).max(4.0) * z,
                                     _ => 0.0,
@@ -397,7 +542,13 @@ impl App {
                                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(content_w, 16.0 * z), Sense::click());
                                     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0_f32, Color32::from_gray(120)));
                                     resp.context_menu(|ui| {
-                                        if ui.button(t(l, "delete_rule")).clicked() {
+                                        if ui
+                                            .button(icons::with_label(
+                                                icons::DELETE,
+                                                t(l, "delete_rule"),
+                                            ))
+                                            .clicked()
+                                        {
                                             acts.push(BlockAct::DelRule(i));
                                             ui.close_menu();
                                         }
@@ -441,24 +592,42 @@ impl App {
                                             let h = w * *oh as f32 / (*ow).max(1) as f32;
                                             ui.add(egui::Image::new((tex.id(), egui::vec2(w, h))).sense(Sense::click()))
                                         }
-                                        None => ui.add(egui::Label::new(RichText::new(format!("🖼 {} ({})", src, t(l, "image_missing"))).color(Color32::from_rgb(180, 60, 60))).sense(Sense::click())),
+                                        None => ui.add(egui::Label::new(RichText::new(format!("{} {} ({})", icons::IMAGE, src, t(l, "image_missing"))).color(Color32::from_rgb(180, 60, 60))).sense(Sense::click())),
                                     };
                                     if !alt.is_empty() {
                                         ui.label(RichText::new(alt).size(base_pt * pxpt * 0.85).color(Color32::from_gray(100)));
                                     }
                                     resp.context_menu(|ui| {
                                         for pct in [25u8, 50, 75, 100] {
-                                            if ui.button(format!("{pct}%")).clicked() {
+                                            if ui
+                                                .button(icons::with_label(
+                                                    icons::SCALE,
+                                                    &format!("{pct}%"),
+                                                ))
+                                                .clicked()
+                                            {
                                                 acts.push(BlockAct::ImageScale(i, pct));
                                                 ui.close_menu();
                                             }
                                         }
                                         ui.separator();
-                                        if ui.button(t(l, "edit_image")).clicked() {
+                                        if ui
+                                            .button(icons::with_label(
+                                                icons::IMAGE_EDIT,
+                                                t(l, "edit_image"),
+                                            ))
+                                            .clicked()
+                                        {
                                             self.image_edit_dialog = Some(i);
                                             ui.close_menu();
                                         }
-                                        if ui.button(t(l, "delete_image")).clicked() {
+                                        if ui
+                                            .button(icons::with_label(
+                                                icons::DELETE,
+                                                t(l, "delete_image"),
+                                            ))
+                                            .clicked()
+                                        {
                                             acts.push(BlockAct::DelRule(i));
                                             ui.close_menu();
                                         }
@@ -553,7 +722,13 @@ impl App {
                                                             acts.push(BlockAct::Table(buid, op));
                                                         }
                                                         ui.separator();
-                                                        if ui.button(t(l, "table_caption")).clicked() {
+                                                        if ui
+                                                            .button(icons::with_label(
+                                                                icons::TABLE_CAPTION,
+                                                                t(l, "table_caption"),
+                                                            ))
+                                                            .clicked()
+                                                        {
                                                             self.table_caption_dialog = Some(buid);
                                                             ui.close_menu();
                                                         }
@@ -643,7 +818,11 @@ impl App {
                                                 ui.add_space(ind);
                                                 let mw = 24.0 * z;
                                                 if let Some(checked) = task {
-                                                    let marker = if checked { "☑" } else { "☐" };
+                                                    let marker = if checked {
+                                                        icons::CHECK_SQUARE
+                                                    } else {
+                                                        icons::SQUARE
+                                                    };
                                                     ui.allocate_ui_with_layout(egui::vec2(mw, base_pt * pxpt * 1.25), Layout::right_to_left(Align::Min), |ui| {
                                                         if ui
                                                             .add(egui::Label::new(RichText::new(marker).size(base_pt * pxpt).color(Color32::from_rgb(50, 105, 200))).sense(Sense::click()))
@@ -687,12 +866,38 @@ impl App {
                                         ui.horizontal(|ui| {
                                             egui::ComboBox::from_id_salt(("code_lang", uid)).selected_text(RichText::new(lang_label).size(11.0 * z.max(0.8))).width(130.0).show_ui(ui, |ui| {
                                                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                                                    if ui.selectable_label(blk_lang.is_empty(), t(l, "plain_text")).clicked() {
-                                                        acts.push(BlockAct::SetLang(i, String::new()));
+                                                    if ui
+                                                        .selectable_label(
+                                                            blk_lang.is_empty(),
+                                                            icons::with_label(
+                                                                icons::CODE,
+                                                                t(l, "plain_text"),
+                                                            ),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        acts.push(BlockAct::SetLang(
+                                                            i,
+                                                            String::new(),
+                                                        ));
                                                     }
                                                     for name in &lang_names {
-                                                        if ui.selectable_label(highlight::find(&blk_lang).map(|s| s.name) == Some(*name), *name).clicked() {
-                                                            acts.push(BlockAct::SetLang(i, name.to_string()));
+                                                        if ui
+                                                            .selectable_label(
+                                                                highlight::find(&blk_lang)
+                                                                    .map(|s| s.name)
+                                                                    == Some(*name),
+                                                                icons::with_label(
+                                                                    icons::CODE,
+                                                                    name,
+                                                                ),
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            acts.push(BlockAct::SetLang(
+                                                                i,
+                                                                name.to_string(),
+                                                            ));
                                                         }
                                                     }
                                                 });
@@ -779,6 +984,17 @@ impl App {
                                     }
                                 }
                             }
+                            if let Some(band) = active_band.take() {
+                                let rect = close_zone_band(
+                                    ui,
+                                    band,
+                                    content_left,
+                                    content_w,
+                                    z,
+                                );
+                                #[cfg(test)]
+                                dbg_zone_bands.push((band.zone, rect));
+                            }
                             content_end = ui.cursor().top();
                         });
                     });
@@ -799,6 +1015,12 @@ impl App {
                 let edge_px = (st.margin_mm * 0.35).clamp(2.0, 12.0) * pxmm;
                 let line_px = 12.0 * z;
                 let painter = ui.painter();
+                // En las páginas siguientes se repite una vista previa textual de la
+                // cabecera/pie (la página 1 ya muestra los bloques editables en la hoja).
+                let rich_header = self.doc.has_rich_header();
+                let rich_footer = self.doc.has_rich_footer();
+                let header_tpl = self.doc.effective_header_text();
+                let footer_tpl = self.doc.effective_footer_text();
                 for p in 0..total_pages {
                     let page_num = p + 1;
                     if !crate::header_footer::visible_on_page(page_num, st.skip_pages) {
@@ -807,9 +1029,9 @@ impl App {
                     let top = frame_rect.top() + p as f32 * page_h_px;
                     let bottom = top + page_h_px;
                     let cx = frame_rect.center().x;
-                    if !st.header.trim().is_empty() {
+                    if !header_tpl.trim().is_empty() && !(rich_header && p == 0) {
                         let text = crate::header_footer::expand(
-                            &st.header,
+                            &header_tpl,
                             page_num,
                             total_pages,
                             hf_title,
@@ -825,9 +1047,9 @@ impl App {
                             );
                         }
                     }
-                    if !st.footer.trim().is_empty() {
+                    if !footer_tpl.trim().is_empty() && !(rich_footer && p == 0) {
                         let text = crate::header_footer::expand(
-                            &st.footer,
+                            &footer_tpl,
                             page_num,
                             total_pages,
                             hf_title,
@@ -863,6 +1085,10 @@ impl App {
         self.content_h = (frame_rect.height() - 2.0 * margin).max(0.0);
         self.block_rects = rects;
         self.content_end = content_end;
+        #[cfg(test)]
+        {
+            self.dbg_zone_bands = dbg_zone_bands;
+        }
         if let Some(p) = bg_click {
             self.focus_at(p);
         }
@@ -899,6 +1125,9 @@ impl App {
             self.begin_change(false);
         }
         self.apply_block_actions(acts);
+        if let Some(z) = remove_zone {
+            self.remove_zone(z);
+        }
         self.caret_fmt = self.compute_caret_fmt();
     }
 }

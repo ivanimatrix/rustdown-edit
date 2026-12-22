@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::i18n::t;
+use crate::icons;
 use egui::{Align, Key, KeyboardShortcut, Layout, Modifiers, RichText};
 
 /// Registro de atajos de teclado (Fase 7): nombre de acción, modificadores por
@@ -92,6 +93,22 @@ fn layout_label(p: LayoutPreset) -> &'static str {
     }
 }
 
+pub(super) fn layout_icon(p: LayoutPreset) -> &'static str {
+    match p {
+        LayoutPreset::Minimal => icons::LAYOUT_MINIMAL,
+        LayoutPreset::Balanced => icons::LAYOUT_BALANCED,
+        LayoutPreset::ClassicRibbon => icons::LAYOUT_CLASSIC,
+    }
+}
+
+pub(super) fn density_icon(d: UiDensity) -> &'static str {
+    match d {
+        UiDensity::Compact => icons::DENSITY_COMPACT,
+        UiDensity::Balanced => icons::DENSITY_BALANCED,
+        UiDensity::Comfortable => icons::DENSITY_RELAXED,
+    }
+}
+
 fn density_label(l: Lang, d: UiDensity) -> &'static str {
     match d {
         UiDensity::Compact => t(l, "density_compact"),
@@ -126,21 +143,21 @@ impl App {
                 }
                 ui.horizontal_centered(|ui| {
                     if ui
-                        .small_button("🗎")
+                        .small_button(icons::NEW)
                         .on_hover_text(t(l, "new"))
                         .clicked()
                     {
                         self.request(ctx, Deferred::New);
                     }
                     if ui
-                        .small_button("📂")
+                        .small_button(icons::OPEN)
                         .on_hover_text(t(l, "open"))
                         .clicked()
                     {
                         self.request(ctx, Deferred::Open);
                     }
                     if ui
-                        .small_button("💾")
+                        .small_button(icons::SAVE)
                         .on_hover_text(t(l, "save"))
                         .clicked()
                     {
@@ -148,7 +165,7 @@ impl App {
                     }
                     ui.separator();
                     if ui
-                        .selectable_label(self.show_outline, "☰")
+                        .selectable_label(self.show_outline, icons::NAVIGATOR)
                         .on_hover_text(t(l, "navigator"))
                         .clicked()
                     {
@@ -156,35 +173,34 @@ impl App {
                     }
                     ui.separator();
                     egui::ComboBox::from_id_salt("layout_preset")
-                        .selected_text(layout_label(self.layout))
-                        .width(104.0)
+                        .selected_text(icons::with_label(
+                            layout_icon(self.layout),
+                            layout_label(self.layout),
+                        ))
+                        .width(124.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut self.layout,
+                            for p in [
                                 LayoutPreset::Minimal,
-                                layout_label(LayoutPreset::Minimal),
-                            );
-                            ui.selectable_value(
-                                &mut self.layout,
                                 LayoutPreset::Balanced,
-                                layout_label(LayoutPreset::Balanced),
-                            );
-                            ui.selectable_value(
-                                &mut self.layout,
                                 LayoutPreset::ClassicRibbon,
-                                layout_label(LayoutPreset::ClassicRibbon),
-                            );
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.layout,
+                                    p,
+                                    icons::with_label(layout_icon(p), layout_label(p)),
+                                );
+                            }
                         });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
-                            .small_button("⚙")
+                            .small_button(icons::SETTINGS)
                             .on_hover_text(t(l, "settings_btn"))
                             .clicked()
                         {
                             self.show_shortcuts = true;
                         }
                         if ui
-                            .small_button("🔄")
+                            .small_button(icons::UPDATE)
                             .on_hover_text(t(l, "update_check"))
                             .clicked()
                         {
@@ -192,8 +208,8 @@ impl App {
                             self.start_update_check(ctx);
                         }
                         let (icon, tip) = match self.theme {
-                            UiTheme::Dark => ("☀", t(l, "theme_light")),
-                            UiTheme::Light => ("🌙", t(l, "theme_dark")),
+                            UiTheme::Dark => (icons::THEME_LIGHT, t(l, "theme_light")),
+                            UiTheme::Light => (icons::THEME_DARK, t(l, "theme_dark")),
                         };
                         if ui.small_button(icon).on_hover_text(tip).clicked() {
                             self.theme = match self.theme {
@@ -409,9 +425,9 @@ impl App {
             0
         };
         let autosave = if self.last_autosave > 0.0 {
-            format!("💾 {}", t(l, "saved"))
+            format!("{} {}", icons::SAVE, t(l, "saved"))
         } else {
-            "💾 —".to_string()
+            format!("{} —", icons::SAVE)
         };
         egui::TopBottomPanel::bottom("status")
             .frame(
@@ -441,24 +457,23 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let mut density = self.density;
                         egui::ComboBox::from_id_salt("status_density")
-                            .selected_text(density_label(l, density))
-                            .width(92.0)
+                            .selected_text(icons::with_label(
+                                density_icon(density),
+                                density_label(l, density),
+                            ))
+                            .width(132.0)
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut density,
+                                for d in [
                                     UiDensity::Compact,
-                                    t(l, "density_compact"),
-                                );
-                                ui.selectable_value(
-                                    &mut density,
                                     UiDensity::Balanced,
-                                    t(l, "density_normal"),
-                                );
-                                ui.selectable_value(
-                                    &mut density,
                                     UiDensity::Comfortable,
-                                    t(l, "density_relaxed"),
-                                );
+                                ] {
+                                    ui.selectable_value(
+                                        &mut density,
+                                        d,
+                                        icons::with_label(density_icon(d), density_label(l, d)),
+                                    );
+                                }
                             });
                         self.density = density;
                         ui.label(RichText::new(autosave).weak());
@@ -469,17 +484,25 @@ impl App {
                                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
                         );
                         // Botones de zoom (Fase 7), equivalentes a los atajos Ctrl+= / Ctrl+- / Ctrl+0.
-                        if ui.button("➕").on_hover_text(t(l, "zoom_in")).clicked() {
+                        if ui
+                            .button(icons::ZOOM_IN)
+                            .on_hover_text(t(l, "zoom_in"))
+                            .clicked()
+                        {
                             self.zoom_step(1.1);
                         }
                         if ui
-                            .button("100%")
+                            .button(icons::with_label(icons::ZOOM_RESET, "100%"))
                             .on_hover_text(t(l, "zoom_reset"))
                             .clicked()
                         {
                             self.zoom = 1.0;
                         }
-                        if ui.button("➖").on_hover_text(t(l, "zoom_out")).clicked() {
+                        if ui
+                            .button(icons::ZOOM_OUT)
+                            .on_hover_text(t(l, "zoom_out"))
+                            .clicked()
+                        {
                             self.zoom_step(1.0 / 1.1);
                         }
                         if !self.status.is_empty() {

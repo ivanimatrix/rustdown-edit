@@ -3,6 +3,7 @@
 use super::*;
 use crate::highlight;
 use crate::i18n::{t, Lang};
+use crate::icons;
 use crate::model::*;
 use egui::Ui;
 
@@ -27,6 +28,27 @@ pub(super) enum TableOp {
     EnterDown(usize, usize),
 }
 
+fn table_icon(key: &str) -> &'static str {
+    match key {
+        "tbl_row_above" => icons::ROW_ABOVE,
+        "tbl_row_below" => icons::ROW_BELOW,
+        "tbl_dup_row" => icons::ROW_DUP,
+        "tbl_move_up" => icons::MOVE_UP,
+        "tbl_move_down" => icons::MOVE_DOWN,
+        "tbl_del_row" => icons::DELETE_ROW,
+        "tbl_col_left" => icons::COL_LEFT,
+        "tbl_col_right" => icons::COL_RIGHT,
+        "tbl_move_left" => icons::MOVE_LEFT,
+        "tbl_move_right" => icons::MOVE_RIGHT,
+        "tbl_del_col" => icons::DELETE_COL,
+        "tbl_sort_asc" => icons::SORT_ASC,
+        "tbl_sort_desc" => icons::SORT_DESC,
+        "tbl_clear_cell" => icons::CLEAR_CELL,
+        "tbl_del_table" => icons::DELETE_TABLE,
+        _ => icons::TABLE,
+    }
+}
+
 pub(super) fn table_item(
     ui: &mut Ui,
     l: Lang,
@@ -36,7 +58,10 @@ pub(super) fn table_item(
     ops: &mut Vec<TableOp>,
 ) {
     if ui
-        .add_enabled(enabled, egui::Button::new(t(l, key)))
+        .add_enabled(
+            enabled,
+            egui::Button::new(icons::with_label(table_icon(key), t(l, key))),
+        )
         .clicked()
     {
         ops.push(op);
@@ -83,12 +108,17 @@ pub(super) fn table_menu(
     );
     table_item(ui, l, ncols > 1, "tbl_del_col", TableOp::DelCol(c), ops);
     ui.separator();
-    for (a, key) in [
-        (A::Left, "tbl_align_left"),
-        (A::Center, "tbl_align_center"),
-        (A::Right, "tbl_align_right"),
+    for (a, icon, key) in [
+        (A::Left, icons::ALIGN_LEFT, "tbl_align_left"),
+        (A::Center, icons::ALIGN_CENTER, "tbl_align_center"),
+        (A::Right, icons::ALIGN_RIGHT, "tbl_align_right"),
     ] {
-        let label = format!("{} {}", if cur == a { "✓" } else { "   " }, t(l, key));
+        let mark = if cur == a {
+            icons::CHECK_SQUARE
+        } else {
+            icons::SQUARE
+        };
+        let label = format!("{mark} {icon} {}", t(l, key));
         if ui.button(label).clicked() {
             ops.push(TableOp::SetAlign(c, a));
             ui.close_menu();
@@ -320,8 +350,13 @@ impl App {
                     self.focus_uid(uid, 0, 0);
                 }
                 BlockAct::ExitCode(idx) => {
+                    if idx >= self.doc.blocks.len() {
+                        continue;
+                    }
                     self.begin_change(true);
-                    let nb = Block::new(Kind::Para);
+                    let zone = self.doc.blocks[idx].zone;
+                    let mut nb = Block::new(Kind::Para);
+                    nb.zone = zone;
                     let uid = nb.uid;
                     self.doc.blocks.insert(idx + 1, nb);
                     self.focus_uid(uid, 0, 0);
@@ -342,7 +377,9 @@ impl App {
                         }
                         let u = blk.uid;
                         self.focus_uid(u, 0, 0);
-                    } else if idx > 0 {
+                    } else if idx > 0
+                        && self.doc.blocks[idx - 1].zone == self.doc.blocks[idx].zone
+                    {
                         if self.doc.blocks[idx - 1].kind == Kind::Table {
                             // no se borra una tabla con Retroceso
                         } else if matches!(self.doc.blocks[idx - 1].kind, Kind::Rule | Kind::Image)

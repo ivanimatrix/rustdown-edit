@@ -77,9 +77,9 @@ fn link_footnote_refs(s: &str) -> String {
 }
 
 /// Estilos CSS de alineación/sangría/interlineado/espaciado de un bloque.
-fn block_style(b: &Block) -> String {
+fn block_style_with(b: &Block, force_align: bool) -> String {
     let mut st: Vec<String> = vec![];
-    if b.align != Align::Left {
+    if force_align || b.align != Align::Left {
         st.push(format!(
             "text-align:{}",
             match b.align {
@@ -105,9 +105,29 @@ fn block_style(b: &Block) -> String {
     }
 }
 
+fn block_style(b: &Block) -> String {
+    block_style_with(b, false)
+}
+
 fn runs_html(doc: &Doc, b: &Block) -> String {
+    runs_html_expanded(doc, b, None)
+}
+
+/// Como `runs_html`, pero expande los marcadores de cabecera/pie (`{page}`,
+/// `{pages}`, `{title}`, `{date}`) cuando se indica `hf`.
+fn runs_html_expanded(
+    doc: &Doc,
+    b: &Block,
+    hf: Option<(usize, usize, &str, &str)>,
+) -> String {
     let mut o = String::new();
     for (text, f) in b.runs() {
+        let text = match hf {
+            Some((page, pages, title, date)) => {
+                crate::header_footer::expand(&text, page, pages, title, date)
+            }
+            None => text,
+        };
         let mut s = html_esc(&text).replace('\n', "<br>");
         if !f.code && !f.math && f.link == 0 {
             s = link_footnote_refs(&s);
@@ -277,6 +297,170 @@ fn align_css(a: Align) -> &'static str {
     }
 }
 
+/// Renderiza los bloques enriquecidos de una cabecera o pie a HTML. Admite los
+/// mismos elementos que el contenido principal (texto con formato, imágenes,
+/// tablas, listas, citas, código…).
+fn hf_blocks_html<'a>(
+    doc: &Doc,
+    blocks: impl Iterator<Item = &'a Block>,
+    base: Option<&Path>,
+) -> String {
+    let mut o = String::new();
+    let blocks: Vec<&Block> = blocks.collect();
+    let title = title_of(doc);
+    let date = crate::header_footer::today_iso();
+    // En la vista previa/primera página de HTML los marcadores se resuelven con
+    // los mismos valores que en la cabecera legada (página 1 de 1).
+    let hf = Some((1usize, 1usize, title.as_str(), date.as_str()));
+    let run_html = |b: &Block| runs_html_expanded(doc, b, hf);
+    for (bi, b) in blocks.iter().enumerate() {
+        match b.kind {
+            Kind::Para => {
+                let style = block_style_with(b, true);
+                if b.text.is_empty() {
+                    o.push_str(&format!("<p{}>&nbsp;</p>\n", style));
+                } else {
+                    o.push_str(&format!("<p{}>{}</p>\n", style, run_html(b)));
+                }
+            }
+            Kind::Heading(n) => {
+                let n = n.clamp(1, 6);
+                o.push_str(&format!(
+                    "<h{n}{}>{}</h{n}>\n",
+                    block_style_with(b, true),
+                    run_html(b)
+                ));
+            }
+            Kind::Quote => {
+                o.push_str(&format!(
+                    "<blockquote{}><p>{}</p></blockquote>\n",
+                    block_style_with(b, true),
+                    run_html(b)
+                ));
+            }
+            Kind::Bullet | Kind::Ordered => {
+                let tag = if b.kind == Kind::Ordered { "ol" } else { "ul" };
+                let open = bi == 0
+                    || !matches!(blocks[bi - 1].kind, Kind::Bullet | Kind::Ordered);
+                if open {
+                    o.push_str(&format!("<{tag}>\n"));
+                }
+                let mark = if let Some(c) = b.task {
+                    if c {
+                        "<input type=\"checkbox\" disabled checked> "
+                    } else {
+                        "<input type=\"checkbox\" disabled> "
+                    }
+                } else {
+                    ""
+                };
+                o.push_str(&format!("<li>{}{}</li>\n", mark, run_html(b)));
+                let close = bi + 1 >= blocks.len()
+                    || !matches!(blocks[bi + 1].kind, Kind::Bullet | Kind::Ordered);
+                if close {
+                    o.push_str(&format!("</{tag}>\n"));
+                }
+            }
+            Kind::Code => {
+                let cls = if b.lang.is_empty() {
+                    String::new()
+                } else {
+                    format!(" class=\"language-{}\"", html_esc(&b.lang))
+                };
+                o.push_str(&format!(
+                    "<pre><code{}>{}</code></pre>\n",
+                    cls,
+                    code_html(
+                        &b.lang,
+                        &crate::header_footer::expand(
+                            &b.text,
+                            1,
+                            1,
+                            &title,
+                            &date,
+                        )
+                    )
+                ));
+            }
+            Kind::Rule => o.push_str("<hr>\n"),
+            Kind::Table => {
+                if let Some(t) = &b.table {
+                    o.push_str("<table>\n");
+                    for (ri, row) in t.rows.iter().enumerate() {
+                        o.push_str(if ri == 0 { "<thead><tr>" } else { "<tr>" });
+                        for (ci, c) in row.iter().enumerate() {
+                            let tag = if ri == 0 { "th" } else { "td" };
+                            o.push_str(&format!(
+                                "<{tag} style=\"text-align:{}\">{}</{tag}>",
+                                align_css(t.aligns.get(ci).copied().unwrap_or_default()),
+                                run_html(c)
+                            ));
+                        }
+                        o.push_str(if ri == 0 {
+                            "</tr></thead>\n<tbody>\n"
+                        } else {
+                            "</tr>\n"
+                        });
+                    }
+                    o.push_str("</tbody>\n</table>\n");
+                }
+            }
+            Kind::Image => {
+                if let Some(im) = &b.image {
+                    if !images::is_safe_image_ref(&im.src, base) {
+                        continue;
+                    }
+                    let path = images::resolve(&im.src, base);
+                    let src = if path.is_file() {
+                        images::data_uri(&path).unwrap_or_else(|| im.src.clone())
+                    } else {
+                        im.src.clone()
+                    };
+                    let caption_text = if !im.caption.is_empty() {
+                        run_html(b)
+                    } else if !b.text.trim().is_empty() {
+                        html_esc(&crate::header_footer::expand(
+                            &b.text,
+                            1,
+                            1,
+                            &title,
+                            &date,
+                        ))
+                    } else {
+                        String::new()
+                    };
+                    let caption = if caption_text.is_empty() {
+                        String::new()
+                    } else {
+                        format!("<figcaption>{}</figcaption>", caption_text)
+                    };
+                    o.push_str(&format!(
+                        "<figure style=\"text-align:{};width:{}%\"><img src=\"{}\" alt=\"{}\" style=\"width:{}%\">",
+                        match im.align {
+                            Align::Left => "left",
+                            Align::Center => "center",
+                            Align::Right => "right",
+                        },
+                        im.scale,
+                        html_esc(&safe_url(&src, true)),
+                        html_esc(&crate::header_footer::expand(
+                            &im.alt,
+                            1,
+                            1,
+                            &title,
+                            &date,
+                        )),
+                        im.scale
+                    ));
+                    o.push_str(&caption);
+                    o.push_str("</figure>\n");
+                }
+            }
+        }
+    }
+    o
+}
+
 pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     let st = &doc.settings;
     let (w, h) = st.page_mm();
@@ -287,21 +471,25 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     };
     let doc_title = title_of(doc);
     let date = crate::header_footer::today_iso();
-    let has_header = !st.header.trim().is_empty();
-    let has_footer = !st.footer.trim().is_empty();
+    let rich_header = doc.has_rich_header();
+    let rich_footer = doc.has_rich_footer();
+    let header_tpl = doc.effective_header_text();
+    let footer_tpl = doc.effective_footer_text();
+    let has_header = !header_tpl.trim().is_empty();
+    let has_footer = !footer_tpl.trim().is_empty();
     // Cabecera/pie para impresión mediante cajas de margen de CSS Paged Media.
-    let hf_css = if st.has_header_footer() {
+    let hf_css = if has_header || has_footer {
         let mut r = String::from("@page {\n");
         if has_header {
             r += &format!(
                 "  @top-center {{ content: {}; font-family: {font}; font-size: 9pt; color: #666; }}\n",
-                css_page_content(&st.header, &doc_title, &date)
+                css_page_content(&header_tpl, &doc_title, &date)
             );
         }
         if has_footer {
             r += &format!(
                 "  @bottom-center {{ content: {}; font-family: {font}; font-size: 9pt; color: #666; }}\n",
-                css_page_content(&st.footer, &doc_title, &date)
+                css_page_content(&footer_tpl, &doc_title, &date)
             );
         }
         r += "}\n";
@@ -343,9 +531,14 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     };
     let mono = "ui-monospace, Consolas, Menlo, 'Courier New', monospace";
     // Cabecera/pie visibles en pantalla (la página 1 se omite si skip_pages > 0).
-    let screen_header = if has_header && st.skip_pages == 0 {
+    let screen_header = if rich_header && st.skip_pages == 0 {
+        format!(
+            "<header class=\"doc-header\">{}</header>\n",
+            hf_blocks_html(doc, doc.header_blocks(), base)
+        )
+    } else if has_header && !rich_header && st.skip_pages == 0 {
         let text = html_esc(&crate::header_footer::expand(
-            &st.header,
+            &header_tpl,
             1,
             1,
             &doc_title,
@@ -356,9 +549,14 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
     } else {
         String::new()
     };
-    let screen_footer = if has_footer && st.skip_pages == 0 {
+    let screen_footer = if rich_footer && st.skip_pages == 0 {
+        format!(
+            "<footer class=\"doc-footer\">{}</footer>\n",
+            hf_blocks_html(doc, doc.footer_blocks(), base)
+        )
+    } else if has_footer && !rich_footer && st.skip_pages == 0 {
         let text = html_esc(&crate::header_footer::expand(
-            &st.footer,
+            &footer_tpl,
             1,
             1,
             &doc_title,
@@ -405,7 +603,12 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
             });
         }
     };
-    for (bi, b) in doc.blocks.iter().enumerate() {
+    for (bi, b) in doc
+        .blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.zone == Zone::Body)
+    {
         if b.kind != Kind::Quote && in_quote {
             o.push_str("</blockquote>\n");
             in_quote = false;
@@ -609,8 +812,7 @@ pub fn to_html(doc: &Doc, base: Option<&Path>) -> String {
 }
 
 pub(crate) fn title_of(doc: &Doc) -> String {
-    doc.blocks
-        .iter()
+    doc.body_blocks()
         .find(|b| matches!(b.kind, Kind::Heading(_)) && !b.text.is_empty())
         .map(|b| b.text.lines().next().unwrap_or("").to_string())
         .unwrap_or_else(|| "Documento".into())
@@ -622,6 +824,9 @@ pub fn to_text(doc: &Doc) -> String {
     let nums = doc.numbering();
     let mut o = String::new();
     for (i, b) in doc.blocks.iter().enumerate() {
+        if b.zone != Zone::Body {
+            continue;
+        }
         match b.kind {
             Kind::Bullet => o.push_str(&format!("{}• {}\n", "  ".repeat(b.level as usize), b.text)),
             Kind::Ordered => o.push_str(&format!(
@@ -861,6 +1066,9 @@ pub fn to_docx(
     };
     let (fig_lbl, tab_lbl) = crate::model::numbering_labels(&st.lang);
     for (i, b) in doc.blocks.iter().enumerate() {
+        if b.zone != Zone::Body {
+            continue;
+        }
         if b.kind == Kind::Table {
             if let Some(tb) = &b.table {
                 // Leyenda de tabla con numeración.
@@ -1069,50 +1277,245 @@ pub fn to_docx(
         }
         d = d.add_paragraph(p);
     }
-    // Cabecera y pie de página.
-    let has_header = !st.header.trim().is_empty();
-    let has_footer = !st.footer.trim().is_empty();
+    // Cabecera y pie de página: bloques enriquecidos (texto, imágenes, tablas…)
+    // o, por compatibilidad, la plantilla de texto legada.
+    let has_header = doc.has_rich_header() || !st.header.trim().is_empty();
+    let has_footer = doc.has_rich_footer() || !st.footer.trim().is_empty();
     if has_header || has_footer {
         let doc_title = title_of(doc);
         let date = crate::header_footer::today_iso();
-        let header = if has_header {
-            Some(
-                Header::new().add_paragraph(docx_hf_paragraph(
-                    &st.header,
-                    &doc_title,
-                    &date,
-                    st.skip_pages,
-                )),
-            )
-        } else {
-            None
+        let rich_runs = |text: &str,
+                         f: &Fmt,
+                         size: f32,
+                         force_bold: bool,
+                         default_color: Option<&str>|
+         -> Vec<Run> {
+            use crate::header_footer::Token;
+            let mut runs = vec![];
+            for tok in crate::header_footer::tokens(text) {
+                match tok {
+                    Token::Text(s) => {
+                        runs.push(make_run(s, f, size, force_bold, default_color));
+                    }
+                    Token::Page => runs.extend(docx_hf_field_runs(" PAGE ")),
+                    Token::Pages => runs.extend(docx_hf_field_runs(" NUMPAGES ")),
+                    Token::Title => {
+                        runs.push(make_run(&doc_title, f, size, force_bold, default_color));
+                    }
+                    Token::Date => {
+                        runs.push(make_run(&date, f, size, force_bold, default_color));
+                    }
+                }
+            }
+            runs
         };
-        let footer = if has_footer {
-            Some(
-                Footer::new().add_paragraph(docx_hf_paragraph(
-                    &st.footer,
-                    &doc_title,
-                    &date,
-                    st.skip_pages,
-                )),
-            )
-        } else {
-            None
+        let hf_para = |b: &Block| -> Paragraph {
+            let size = doc.base_size(b);
+            let force_bold = matches!(b.kind, Kind::Heading(_));
+            let default_color = if b.kind == Kind::Quote {
+                Some("555555")
+            } else {
+                None
+            };
+            let mut p = Paragraph::new().align(match b.align {
+                Align::Left => AlignmentType::Left,
+                Align::Center => AlignmentType::Center,
+                Align::Right => AlignmentType::Right,
+            });
+            match b.kind {
+                Kind::Rule => {
+                    p = p.add_run(Run::new().add_text("────────────").color("999999"));
+                }
+                Kind::Code => {
+                    for (n, line) in code_lines(&b.lang, &b.text).into_iter().enumerate() {
+                        if n > 0 {
+                            p = p.add_run(Run::new().add_break(BreakType::TextWrapping));
+                        }
+                        for (frag, f) in line {
+                            let mut r = Run::new()
+                                .add_text(frag)
+                                .fonts(
+                                    RunFonts::new()
+                                        .ascii(&mono)
+                                        .hi_ansi(&mono)
+                                        .east_asia(&mono)
+                                        .cs(&mono),
+                                )
+                                .size((size * 2.0).round() as usize);
+                            if let Some(c) = f.color {
+                                r = r.color(format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
+                            }
+                            p = p.add_run(r);
+                        }
+                    }
+                }
+                _ => {
+                    if b.kind.is_list() {
+                        let marker = if b.kind == Kind::Ordered {
+                            format!("{}. ", 1)
+                        } else {
+                            "• ".to_string()
+                        };
+                        p = p.add_run(Run::new().add_text(marker).size((size * 2.0) as usize));
+                    }
+                    for (t, f) in b.runs() {
+                        for r in rich_runs(&t, &f, size, force_bold, default_color) {
+                            if f.link != 0 {
+                                p = p.add_hyperlink(
+                                    Hyperlink::new(
+                                        safe_url(doc.link_url(f.link), false),
+                                        HyperlinkType::External,
+                                    )
+                                    .add_run(r),
+                                );
+                            } else {
+                                p = p.add_run(r);
+                            }
+                        }
+                    }
+                }
+            }
+            p
         };
+        let hf_table = |b: &Block| -> Option<Table> {
+            let tb = b.table.as_ref()?;
+            let ncols = tb.cols().max(1);
+            let colw = ((tw as i32 - 2 * m) / ncols as i32).max(500) as usize;
+            let mut rows = vec![];
+            for (ri, row) in tb.rows.iter().enumerate() {
+                let mut cells = vec![];
+                for c in 0..ncols {
+                    let mut p = Paragraph::new().align(match tb.aligns.get(c) {
+                        Some(crate::model::Align::Center) => AlignmentType::Center,
+                        Some(crate::model::Align::Right) => AlignmentType::Right,
+                        _ => AlignmentType::Left,
+                    });
+                    if let Some(cb) = row.get(c) {
+                        for (t, f) in cb.runs() {
+                            for r in rich_runs(&t, &f, st.size, ri == 0, None) {
+                                p = p.add_run(r);
+                            }
+                        }
+                    }
+                    cells.push(TableCell::new().add_paragraph(p));
+                }
+                rows.push(TableRow::new(cells));
+            }
+            Some(Table::new(rows).set_grid(vec![colw; ncols]))
+        };
+        // Imágenes en cabecera/pie: párrafo con la imagen y, si existe, su leyenda.
+        let hf_image = |b: &Block| -> Vec<Paragraph> {
+            let mut out = vec![];
+            let Some(im) = &b.image else {
+                return out;
+            };
+            if !images::is_safe_image_ref(&im.src, img_base) {
+                return out;
+            }
+            let img_path = images::resolve(&im.src, img_base);
+            if let Some((png, pw, ph)) = images::to_png_rgb(&img_path) {
+                let content_px = (w - 2.0 * st.margin_mm) * 96.0 / 25.4;
+                let dw = images::display_w(pw as f32, content_px, im.scale);
+                let dh = dw * ph as f32 / pw.max(1) as f32;
+                out.push(
+                    Paragraph::new()
+                        .align(match im.align {
+                            Align::Left => AlignmentType::Left,
+                            Align::Center => AlignmentType::Center,
+                            Align::Right => AlignmentType::Right,
+                        })
+                        .add_run(Run::new().add_image(
+                            Pic::new(&png)
+                                .size((dw * 9525.0) as u32, (dh * 9525.0) as u32),
+                        )),
+                );
+                let caption = if !im.caption.is_empty() {
+                    im.caption.as_str()
+                } else {
+                    b.text.as_str()
+                };
+                if !caption.trim().is_empty() {
+                    let mut p = Paragraph::new().align(match im.align {
+                        Align::Left => AlignmentType::Left,
+                        Align::Center => AlignmentType::Center,
+                        Align::Right => AlignmentType::Right,
+                    });
+                    for (t, f) in Block::from_text(Kind::Para, caption).runs() {
+                        for r in rich_runs(
+                            &t,
+                            &f,
+                            st.size * 0.85,
+                            false,
+                            Some("666666"),
+                        ) {
+                            p = p.add_run(r);
+                        }
+                    }
+                    out.push(p);
+                }
+            }
+            out
+        };
+        let mut header = Header::new();
+        if doc.has_rich_header() {
+            for b in doc.header_blocks() {
+                if b.kind == Kind::Table {
+                    if let Some(t) = hf_table(b) {
+                        header = header.add_table(t);
+                    }
+                } else if b.kind == Kind::Image {
+                    for p in hf_image(b) {
+                        header = header.add_paragraph(p);
+                    }
+                } else {
+                    header = header.add_paragraph(hf_para(b));
+                }
+            }
+        } else if has_header {
+            header = header.add_paragraph(docx_hf_paragraph(
+                &st.header,
+                &doc_title,
+                &date,
+                st.skip_pages,
+            ));
+        }
+        let mut footer = Footer::new();
+        if doc.has_rich_footer() {
+            for b in doc.footer_blocks() {
+                if b.kind == Kind::Table {
+                    if let Some(t) = hf_table(b) {
+                        footer = footer.add_table(t);
+                    }
+                } else if b.kind == Kind::Image {
+                    for p in hf_image(b) {
+                        footer = footer.add_paragraph(p);
+                    }
+                } else {
+                    footer = footer.add_paragraph(hf_para(b));
+                }
+            }
+        } else if has_footer {
+            footer = footer.add_paragraph(docx_hf_paragraph(
+                &st.footer,
+                &doc_title,
+                &date,
+                st.skip_pages,
+            ));
+        }
         if st.skip_pages == 1 {
             // Primera página distinta con cabecera/pie vacíos.
-            if let Some(h) = header {
-                d = d.first_header(Header::new()).header(h);
+            if has_header {
+                d = d.first_header(Header::new()).header(header);
             }
-            if let Some(f) = footer {
-                d = d.first_footer(Footer::new()).footer(f);
+            if has_footer {
+                d = d.first_footer(Footer::new()).footer(footer);
             }
         } else {
-            if let Some(h) = header {
-                d = d.header(h);
+            if has_header {
+                d = d.header(header);
             }
-            if let Some(f) = footer {
-                d = d.footer(f);
+            if has_footer {
+                d = d.footer(footer);
             }
         }
     }
@@ -1213,11 +1616,55 @@ impl<'a> Coverage<'a> {
     }
 }
 
+/// Posición horizontal de una línea de cabecera/pie en el PDF: usa el mismo
+/// margen izquierdo/derecho que el área de texto principal.
+pub(crate) fn pdf_hf_line_x(align: Align, text_w: f64, page_w: f64, margin: f64) -> f64 {
+    let avail_w = (page_w - 2.0 * margin).max(0.0);
+    match align {
+        Align::Left => margin,
+        Align::Center => margin + ((avail_w - text_w) / 2.0).max(0.0),
+        Align::Right => (page_w - margin - text_w).max(margin),
+    }
+}
+
+/// Líneas de texto de una cabecera/pie para el PDF, con la alineación
+/// horizontal de cada bloque (la cadena legada se centra como antes).
+fn pdf_hf_lines(
+    blocks: &[Block],
+    legacy: &str,
+    page: usize,
+    pages: usize,
+    title: &str,
+    date: &str,
+) -> Vec<(String, Align)> {
+    let expand = |text: &str| crate::header_footer::expand(text, page, pages, title, date);
+    if blocks.is_empty() {
+        expand(legacy)
+            .lines()
+            .map(|l| (l.to_string(), Align::Center))
+            .collect()
+    } else {
+        let mut out = Vec::new();
+        for b in blocks {
+            let text = b.plain_text();
+            if text.trim().is_empty() {
+                continue;
+            }
+            for line in expand(&text).lines() {
+                out.push((line.to_string(), b.align));
+            }
+        }
+        out
+    }
+}
+
 /// Decorador de página para PDF: aplica márgenes y dibuja cabecera/pie en
 /// el espacio de margen, omitiendo las primeras `skip_pages` páginas.
 struct PdfHeaderFooter {
     header: String,
     footer: String,
+    header_blocks: Vec<Block>,
+    footer_blocks: Vec<Block>,
     skip_pages: u32,
     margin_mm: f64,
     title: String,
@@ -1250,13 +1697,14 @@ impl genpdf::PageDecorator for PdfHeaderFooter {
             let edge = (self.margin_mm * 0.35).clamp(2.0, 12.0);
             let line_h = 4.2_f64;
             let pages = self.total_pages.unwrap_or(0);
-            let mut draw = |text: &str, mut y: f64| -> Result<(), genpdf::error::Error> {
-                for line in text.lines() {
+            let inset = self.margin_mm;
+            let draw = |lines: &[(String, Align)], mut y: f64| -> Result<(), genpdf::error::Error> {
+                for (line, align) in lines {
                     if !line.is_empty() {
                         let font = hf_style.font(&context.font_cache);
                         let tw: f64 =
                             Into::<printpdf::Mm>::into(font.str_width(&context.font_cache, line, 9)).0;
-                        let x = ((w - tw) / 2.0).max(0.0);
+                        let x = pdf_hf_line_x(*align, tw, w, inset);
                         full.print_str(
                             &context.font_cache,
                             Position::new(x, y),
@@ -1268,27 +1716,29 @@ impl genpdf::PageDecorator for PdfHeaderFooter {
                 }
                 Ok(())
             };
-            if !self.header.trim().is_empty() {
-                let t = crate::header_footer::expand(
-                    &self.header,
-                    page,
-                    pages,
-                    &self.title,
-                    &self.date,
-                );
-                draw(&t, edge)?;
+            let header_lines = pdf_hf_lines(
+                &self.header_blocks,
+                &self.header,
+                page,
+                pages,
+                &self.title,
+                &self.date,
+            );
+            if header_lines.iter().any(|(l, _)| !l.trim().is_empty()) {
+                draw(&header_lines, edge)?;
             }
-            if !self.footer.trim().is_empty() {
-                let t = crate::header_footer::expand(
-                    &self.footer,
-                    page,
-                    pages,
-                    &self.title,
-                    &self.date,
-                );
-                let lines = t.lines().count().max(1);
+            let footer_lines = pdf_hf_lines(
+                &self.footer_blocks,
+                &self.footer,
+                page,
+                pages,
+                &self.title,
+                &self.date,
+            );
+            if footer_lines.iter().any(|(l, _)| !l.trim().is_empty()) {
+                let lines = footer_lines.len().max(1);
                 let y = (h - edge - line_h * lines as f64).max(0.0);
-                draw(&t, y)?;
+                draw(&footer_lines, y)?;
             }
         }
         area.add_margins(genpdf::Margins::all(self.margin_mm));
@@ -1302,8 +1752,7 @@ pub fn to_pdf(
     path: &Path,
     img_base: Option<&Path>,
 ) -> Result<(), String> {
-    let st = &doc.settings;
-    let needs_pages = st.has_header_footer() && st.header_footer_needs_page_count();
+    let needs_pages = doc.has_header_footer() && doc.header_footer_needs_page_count();
     let (mut bytes, count) = render_pdf_once(doc, sys, img_base, None)?;
     if needs_pages && count > 0 {
         if let Ok((bytes2, count2)) = render_pdf_once(doc, sys, img_base, Some(count)) {
@@ -1378,10 +1827,12 @@ fn render_pdf_once(
     pdf.set_font_size(st.size.round() as u8);
     pdf.set_line_spacing(1.25);
     let seen = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    if st.has_header_footer() {
+    if doc.has_header_footer() {
         pdf.set_page_decorator(PdfHeaderFooter {
             header: st.header.clone(),
             footer: st.footer.clone(),
+            header_blocks: doc.header_blocks().cloned().collect(),
+            footer_blocks: doc.footer_blocks().cloned().collect(),
             skip_pages: st.skip_pages,
             margin_mm: st.margin_mm as f64,
             title: title_of(doc),
@@ -1505,6 +1956,9 @@ fn render_pdf_once(
     };
     let (fig_lbl, tab_lbl) = numbering_labels(&st.lang);
     for (i, b) in doc.blocks.iter().enumerate() {
+        if b.zone != Zone::Body {
+            continue;
+        }
         let size = doc.base_size(b);
         let heading = matches!(b.kind, Kind::Heading(_));
         match b.kind {

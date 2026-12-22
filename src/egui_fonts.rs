@@ -6,6 +6,26 @@ use egui::{FontData, FontDefinitions, FontFamily};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+/// Fuente de iconos de la interfaz (Bootstrap Icons, MIT).
+pub(crate) const ICON_FONT_NAME: &str = "bootstrap-icons";
+pub(crate) const ICON_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/bootstrap-icons.ttf");
+
+/// Registra la fuente de iconos como primera fuente de respaldo de la interfaz
+/// (no de las familias con nombre usadas por el documento). Sus glifos están en
+/// el área de uso privado, así que no interfieren con el texto normal.
+pub(crate) fn install_icon_font(defs: &mut FontDefinitions) {
+    defs.font_data.insert(
+        ICON_FONT_NAME.to_owned(),
+        Arc::new(FontData::from_static(ICON_FONT_DATA)),
+    );
+    for fam in [FontFamily::Proportional, FontFamily::Monospace] {
+        let list = defs.families.entry(fam).or_default();
+        if !list.iter().any(|n| n == ICON_FONT_NAME) {
+            list.insert(0, ICON_FONT_NAME.to_owned());
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct FaceStat {
     pub bold: bool,
@@ -128,6 +148,9 @@ impl FontMgr {
             .get(&FontFamily::Proportional)
             .cloned()
             .unwrap_or_default();
+        // La fuente de iconos solo se añade a las familias de la interfaz, no a
+        // las familias con nombre usadas por el documento.
+        install_icon_font(&mut defs);
         for fb in &self.fallback_names {
             defs.font_data.insert(fb.clone(), self.data[fb].clone());
             for fam in [FontFamily::Proportional, FontFamily::Monospace] {

@@ -238,9 +238,12 @@ struct P {
     row: Vec<Block>,
     /// Pila de etiquetas HTML abiertas para poder cerrarlas correctamente.
     html_stack: Vec<String>,
+    /// Zona a la que se asignan los bloques nuevos (según los marcadores `md:header`/`md:footer`).
+    zone: Zone,
 }
 
 impl P {
+
     fn fmt(&self) -> Fmt {
         let s = self.spans.last().copied().unwrap_or_default();
         Fmt {
@@ -284,6 +287,7 @@ impl P {
                 Kind::Para
             };
             let mut b = Block::new(kind);
+            b.zone = self.zone;
             if kind.is_list() {
                 b.level = self.lists.len().saturating_sub(1).min(8) as u8;
                 b.task = self.pending_task.take();
@@ -316,9 +320,9 @@ impl P {
                         im.caption = cap;
                     }
                 } else {
-                    self.doc
-                        .blocks
-                        .push(Block::from_text(Kind::Para, &caption_directive(&cap)));
+                    let mut fb = Block::from_text(Kind::Para, &caption_directive(&cap));
+                    fb.zone = self.zone;
+                    self.doc.blocks.push(fb);
                 }
             }
             self.doc.blocks.push(b);
@@ -344,6 +348,16 @@ impl P {
                     if rest.starts_with("<!--") {
                         if let Some(e) = rest.find("-->") {
                             let comment = &rest[..e + 3];
+                            // Marcadores de zona: cabecera / pie con contenido enriquecido.
+                            // Solo cuentan como bloque HTML independiente, no dentro de texto.
+                            if self.cur.is_none() && self.table.is_none() {
+                                if let Some(z) = parse_zone_marker(comment) {
+                                    self.flush();
+                                    self.zone = z;
+                                    rest = &rest[e + 3..];
+                                    continue;
+                                }
+                            }
                             // Directiva de propiedades de bloque (solo al inicio de bloque).
                             if self.cur.is_none() && self.table.is_none() {
                                 if let Some((al, ind, line, space)) = parse_props_directive(comment)
@@ -582,6 +596,7 @@ pub fn parse(src: &str) -> Doc {
         table: None,
         row: vec![],
         html_stack: vec![],
+        zone: Zone::Body,
     };
     p.doc.blocks.clear();
     p.doc.settings = settings;
@@ -616,6 +631,7 @@ pub fn parse(src: &str) -> Doc {
                     p.flush();
                     in_code = true;
                     let mut b = Block::new(Kind::Code);
+                    b.zone = p.zone;
                     if let CodeBlockKind::Fenced(l) = kind {
                         b.lang = l.split_whitespace().next().unwrap_or("").to_string();
                     }
@@ -668,6 +684,7 @@ pub fn parse(src: &str) -> Doc {
                         .and_then(|n| n.trim().parse::<u8>().ok())
                         .unwrap_or(100);
                     let mut b = Block::new(Kind::Image);
+                    b.zone = p.zone;
                     b.image = Some(ImageData {
                         src: dest_url.to_string(),
                         alt: String::new(),
@@ -746,6 +763,7 @@ pub fn parse(src: &str) -> Doc {
                             t.caption = cap;
                         }
                         let mut b = Block::new(Kind::Table);
+                        b.zone = p.zone;
                         b.table = Some(t);
                         b.footnote = p.footnote_def.clone();
                         p.apply_pending_props(&mut b);
@@ -786,6 +804,7 @@ pub fn parse(src: &str) -> Doc {
             Event::DisplayMath(t) => {
                 p.flush();
                 let mut b = Block::new(Kind::Para);
+                b.zone = p.zone;
                 b.push_str(
                     &format!("$${t}$$"),
                     Fmt {
@@ -802,6 +821,7 @@ pub fn parse(src: &str) -> Doc {
             Event::Rule => {
                 p.flush();
                 let mut b = Block::new(Kind::Rule);
+                b.zone = p.zone;
                 if let Some(l) = &p.footnote_def {
                     b.footnote = Some(l.clone());
                 }
@@ -813,15 +833,38 @@ pub fn parse(src: &str) -> Doc {
     p.flush();
     // Directiva de leyenda sin bloque posterior: se conserva como texto literal.
     if let Some(cap) = p.pending_caption.take() {
-        p.doc
-            .blocks
-            .push(Block::from_text(Kind::Para, &caption_directive(&cap)));
+        let mut fb = Block::from_text(Kind::Para, &caption_directive(&cap));
+        fb.zone = p.zone;
+        p.doc.blocks.push(fb);
     }
     let _ = &p.html_stack;
-    if p.doc.blocks.is_empty() {
-        p.doc.blocks.push(Block::new(Kind::Para));
+    // El cuerpo siempre existe (aunque el documento solo tenga cabecera/pie),
+    // y los bloques del cuerpo van antes de los del pie.
+    if !p.doc.blocks.iter().any(|b| b.zone == Zone::Body) {
+        let mut b = Block::new(Kind::Para);
+        b.zone = Zone::Body;
+        let at = p
+            .doc
+            .blocks
+            .iter()
+            .position(|b| b.zone == Zone::Footer)
+            .unwrap_or(p.doc.blocks.len());
+        p.doc.blocks.insert(at, b);
     }
     p.doc
+}
+
+/// Reconoce los marcadores de zona escritos como comentario HTML:
+/// `<!-- md:header -->`, `<!-- /md:header -->`, `<!-- md:footer -->`, `<!-- /md:footer -->`.
+fn parse_zone_marker(comment: &str) -> Option<Zone> {
+    let inner = comment.strip_prefix("<!--")?.strip_suffix("-->")?.trim();
+    match inner {
+        "md:header" => Some(Zone::Header),
+        "/md:header" | "/md:body" | "md:body" => Some(Zone::Body),
+        "md:footer" => Some(Zone::Footer),
+        "/md:footer" => Some(Zone::Body),
+        _ => None,
+    }
 }
 
 /// Directiva `<!-- md:align=center indent=2 line=150 space=8 -->` → propiedades de bloque.
@@ -1361,8 +1404,30 @@ pub fn unique_heading_id(
 }
 
 pub fn serialize(doc: &Doc) -> String {
-    let mut out = front_matter(&doc.settings);
-    out.push_str(&serialize_blocks(doc, &doc.blocks));
+    // Si la cabecera/pie son bloques enriquecidos, no se duplican como cadenas
+    // legadas en el front matter.
+    let mut st = doc.settings.clone();
+    if doc.has_rich_header() {
+        st.header.clear();
+    }
+    if doc.has_rich_footer() {
+        st.footer.clear();
+    }
+    let mut out = front_matter(&st);
+    let header: Vec<Block> = doc.header_blocks().cloned().collect();
+    if !header.is_empty() {
+        out.push_str("<!-- md:header -->\n\n");
+        out.push_str(&serialize_blocks(doc, &header));
+        out.push_str("\n<!-- /md:header -->\n\n");
+    }
+    let body: Vec<Block> = doc.body_blocks().cloned().collect();
+    out.push_str(&serialize_blocks(doc, &body));
+    let footer: Vec<Block> = doc.footer_blocks().cloned().collect();
+    if !footer.is_empty() {
+        out.push_str("\n<!-- md:footer -->\n\n");
+        out.push_str(&serialize_blocks(doc, &footer));
+        out.push_str("\n<!-- /md:footer -->\n");
+    }
     out
 }
 

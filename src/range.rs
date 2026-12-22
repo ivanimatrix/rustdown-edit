@@ -106,6 +106,9 @@ impl Doc {
     pub fn replace_range(&mut self, a: Pos, b: Pos, inserted: Vec<Block>) -> Option<Pos> {
         let ((i0, lo), (i1, hi)) = self.range_parts(a, b)?;
         let collapsed = i0 == i1 && lo == hi;
+        // Los bloques pegados/insertados heredan la zona del bloque de destino
+        // (cuerpo, cabecera o pie), como si se editaran directamente allí.
+        let zone = self.blocks[i0].zone;
 
         // Cursor sobre un bloque atómico: insertar detrás del bloque.
         if collapsed && block_is_atomic(&self.blocks[i0]) {
@@ -115,6 +118,7 @@ impl Doc {
             let mut ins = inserted;
             for blk in &mut ins {
                 blk.renew_uids();
+                blk.zone = zone;
             }
             let pos = ins.last().map(|b| Pos::new(b.uid, block_char_len(b)));
             let at = i0 + 1;
@@ -201,6 +205,7 @@ impl Doc {
                 }
                 (None, None) => {
                     let mut b = Block::from_text(Kind::Para, &ins_text);
+                    b.zone = zone;
                     b.styles = styles;
                     b.shadow = b.text.clone();
                     cursor = Some(Pos::new(b.uid, ins_len));
@@ -211,6 +216,7 @@ impl Doc {
             let mut ins = inserted;
             for blk in &mut ins {
                 blk.renew_uids();
+                blk.zone = zone;
             }
             let mut out = Vec::new();
             if let Some(p) = prefix.take() {
@@ -227,7 +233,8 @@ impl Doc {
                 out.push(s);
             }
             if out.is_empty() {
-                let b = Block::new(Kind::Para);
+                let mut b = Block::new(Kind::Para);
+                b.zone = zone;
                 cursor = Some(Pos::new(b.uid, 0));
                 out.push(b);
             } else if let Some(p) = ins_last {

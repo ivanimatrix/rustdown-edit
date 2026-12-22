@@ -12,6 +12,7 @@ mod export;
 mod highlight;
 mod header_footer;
 mod i18n;
+mod icons;
 mod images;
 mod markdown;
 mod model;

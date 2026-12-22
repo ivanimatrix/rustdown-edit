@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::i18n::t;
+use crate::icons;
 use crate::model::*;
 use crate::ui::theme::ThemePalette;
 use egui::{Color32, Key, RichText, TextEdit};
@@ -50,24 +51,58 @@ fn appearance_ui(
 
     ui.label(RichText::new(t(l, "theme")).strong());
     ui.horizontal(|ui| {
-        ui.radio_value(theme, UiTheme::Dark, t(l, "theme_dark"));
-        ui.radio_value(theme, UiTheme::Light, t(l, "theme_light"));
+        ui.radio_value(
+            theme,
+            UiTheme::Dark,
+            icons::with_label(icons::THEME_DARK, t(l, "theme_dark")),
+        );
+        ui.radio_value(
+            theme,
+            UiTheme::Light,
+            icons::with_label(icons::THEME_LIGHT, t(l, "theme_light")),
+        );
     });
     ui.add_space(10.0);
 
     ui.label(RichText::new(t(l, "density")).strong());
     ui.horizontal(|ui| {
-        ui.radio_value(density, UiDensity::Compact, t(l, "density_compact"));
-        ui.radio_value(density, UiDensity::Balanced, t(l, "density_normal"));
-        ui.radio_value(density, UiDensity::Comfortable, t(l, "density_relaxed"));
+        for d in [
+            UiDensity::Compact,
+            UiDensity::Balanced,
+            UiDensity::Comfortable,
+        ] {
+            let label = match d {
+                UiDensity::Compact => t(l, "density_compact"),
+                UiDensity::Balanced => t(l, "density_normal"),
+                UiDensity::Comfortable => t(l, "density_relaxed"),
+            };
+            ui.radio_value(
+                density,
+                d,
+                icons::with_label(super::chrome::density_icon(d), label),
+            );
+        }
     });
     ui.add_space(10.0);
 
     ui.label(RichText::new("Distribución").strong());
     ui.horizontal(|ui| {
-        ui.radio_value(layout, LayoutPreset::Minimal, "Minimal");
-        ui.radio_value(layout, LayoutPreset::Balanced, "Balanced");
-        ui.radio_value(layout, LayoutPreset::ClassicRibbon, "Classic");
+        for p in [
+            LayoutPreset::Minimal,
+            LayoutPreset::Balanced,
+            LayoutPreset::ClassicRibbon,
+        ] {
+            let label = match p {
+                LayoutPreset::Minimal => "Minimal",
+                LayoutPreset::Balanced => "Balanced",
+                LayoutPreset::ClassicRibbon => "Classic",
+            };
+            ui.radio_value(
+                layout,
+                p,
+                icons::with_label(super::chrome::layout_icon(p), label),
+            );
+        }
     });
     ui.add_space(10.0);
 
@@ -135,6 +170,10 @@ impl App {
         if self.show_page_setup {
             let mut open = true;
             let mut st = self.doc.settings.clone();
+            let mut edit_header = false;
+            let mut edit_footer = false;
+            let mut remove_header = false;
+            let mut remove_footer = false;
             egui::Window::new(t(l, "page_setup"))
                 .frame(modal_frame(self.theme))
                 .open(&mut open)
@@ -147,8 +186,16 @@ impl App {
                         .show(ui, |ui| {
                             ui.label("");
                             ui.horizontal(|ui| {
-                                ui.radio_value(&mut st.mode, ViewMode::Page, t(l, "mode_page"));
-                                ui.radio_value(&mut st.mode, ViewMode::Web, t(l, "mode_web"));
+                                ui.radio_value(
+                                    &mut st.mode,
+                                    ViewMode::Page,
+                                    icons::with_label(icons::PAGE, t(l, "mode_page")),
+                                );
+                                ui.radio_value(
+                                    &mut st.mode,
+                                    ViewMode::Web,
+                                    icons::with_label(icons::WEB, t(l, "mode_web")),
+                                );
                             });
                             ui.end_row();
                             ui.label(t(l, "paper"));
@@ -162,8 +209,16 @@ impl App {
                             ui.end_row();
                             ui.label("");
                             ui.horizontal(|ui| {
-                                ui.radio_value(&mut st.landscape, false, t(l, "portrait"));
-                                ui.radio_value(&mut st.landscape, true, t(l, "landscape"));
+                                ui.radio_value(
+                                    &mut st.landscape,
+                                    false,
+                                    icons::with_label(icons::PORTRAIT, t(l, "portrait")),
+                                );
+                                ui.radio_value(
+                                    &mut st.landscape,
+                                    true,
+                                    icons::with_label(icons::LANDSCAPE, t(l, "landscape")),
+                                );
                             });
                             ui.end_row();
                             ui.label(t(l, "margins"));
@@ -210,18 +265,46 @@ impl App {
                             ui.checkbox(&mut st.numbering, t(l, "numbering"));
                             ui.end_row();
                             ui.label(t(l, "header"));
-                            ui.add(
-                                TextEdit::singleline(&mut st.header)
-                                    .desired_width(260.0)
-                                    .hint_text("{page} / {pages} / {title} / {date}"),
-                            );
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .button(icons::with_label(icons::EDIT, t(l, "edit_header")))
+                                    .clicked()
+                                {
+                                    edit_header = true;
+                                }
+                                if self.doc.has_rich_header()
+                                    || !self.doc.settings.header.trim().is_empty()
+                                {
+                                    if ui
+                                        .small_button(icons::CLOSE)
+                                        .on_hover_text(t(l, "remove_header"))
+                                        .clicked()
+                                    {
+                                        remove_header = true;
+                                    }
+                                }
+                            });
                             ui.end_row();
                             ui.label(t(l, "footer"));
-                            ui.add(
-                                TextEdit::singleline(&mut st.footer)
-                                    .desired_width(260.0)
-                                    .hint_text("{page} / {pages} / {title} / {date}"),
-                            );
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .button(icons::with_label(icons::EDIT, t(l, "edit_footer")))
+                                    .clicked()
+                                {
+                                    edit_footer = true;
+                                }
+                                if self.doc.has_rich_footer()
+                                    || !self.doc.settings.footer.trim().is_empty()
+                                {
+                                    if ui
+                                        .small_button(icons::CLOSE)
+                                        .on_hover_text(t(l, "remove_footer"))
+                                        .clicked()
+                                    {
+                                        remove_footer = true;
+                                    }
+                                }
+                            });
                             ui.end_row();
                             ui.label(t(l, "skip_pages"));
                             ui.add(
@@ -233,7 +316,7 @@ impl App {
                             ui.end_row();
                         });
                     ui.add_space(4.0);
-                    ui.label(RichText::new(t(l, "hf_hint")).weak().small());
+                    ui.label(RichText::new(t(l, "header_hint")).weak().small());
                 });
             if st.page != self.doc.settings.page
                 || st.landscape != self.doc.settings.landscape
@@ -243,14 +326,26 @@ impl App {
                 || st.size != self.doc.settings.size
                 || st.lang != self.doc.settings.lang
                 || st.numbering != self.doc.settings.numbering
-                || st.header != self.doc.settings.header
-                || st.footer != self.doc.settings.footer
                 || st.skip_pages != self.doc.settings.skip_pages
             {
                 self.begin_change(false);
                 self.doc.settings = st;
             }
             self.show_page_setup = open;
+            if edit_header {
+                self.show_page_setup = false;
+                self.edit_header();
+            }
+            if edit_footer {
+                self.show_page_setup = false;
+                self.edit_footer();
+            }
+            if remove_header {
+                self.remove_zone(Zone::Header);
+            }
+            if remove_footer {
+                self.remove_zone(Zone::Footer);
+            }
         }
         // Enlace
         if let Some(mut url) = self.link_dialog.take() {
@@ -273,13 +368,23 @@ impl App {
                         apply = true;
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(t(l, "apply")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::APPLY, t(l, "apply")))
+                            .clicked()
+                        {
                             apply = true;
                         }
-                        if danger_button(ui, &palette, t(l, "remove_link")) {
+                        if danger_button(
+                            ui,
+                            &palette,
+                            &icons::with_label(icons::REMOVE_LINK, t(l, "remove_link")),
+                        ) {
                             remove = true;
                         }
-                        if ui.button(t(l, "cancel")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                            .clicked()
+                        {
                             keep = false;
                         }
                     });
@@ -334,10 +439,16 @@ impl App {
                         });
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.button(t(l, "insert")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::INSERT, t(l, "insert")))
+                            .clicked()
+                        {
                             choice = 1;
                         }
-                        if ui.button(t(l, "cancel")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                            .clicked()
+                        {
                             choice = 2;
                         }
                     });
@@ -391,16 +502,28 @@ impl App {
                     ui.checkbox(&mut self.find_regex, t(l, "regex_mode"));
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.button(t(l, "find_prev")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::FIND_PREV, t(l, "find_prev")))
+                            .clicked()
+                        {
                             do_prev = true;
                         }
-                        if ui.button(t(l, "find_next")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::FIND_NEXT, t(l, "find_next")))
+                            .clicked()
+                        {
                             do_next = true;
                         }
-                        if ui.button(t(l, "replace")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::REPLACE, t(l, "replace")))
+                            .clicked()
+                        {
                             do_replace = true;
                         }
-                        if ui.button(t(l, "replace_all")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::REPLACE_ALL, t(l, "replace_all")))
+                            .clicked()
+                        {
                             do_all = true;
                         }
                     });
@@ -438,13 +561,24 @@ impl App {
                     ui.label(t(l, "unsaved_msg"));
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if primary_button(ui, &palette, t(l, "save")) {
+                        if primary_button(
+                            ui,
+                            &palette,
+                            &icons::with_label(icons::SAVE, t(l, "save")),
+                        ) {
                             choice = Some(0);
                         }
-                        if danger_button(ui, &palette, t(l, "discard")) {
+                        if danger_button(
+                            ui,
+                            &palette,
+                            &icons::with_label(icons::DISCARD, t(l, "discard")),
+                        ) {
                             choice = Some(1);
                         }
-                        if ui.button(t(l, "cancel")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                            .clicked()
+                        {
                             choice = Some(2);
                         }
                     });
@@ -506,23 +640,42 @@ impl App {
                             ui.add_space(6.0);
                             ui.label(t(l, "image_align"));
                             egui::ComboBox::from_id_salt("image_align")
-                                .selected_text(match align {
-                                    crate::model::Align::Left => t(l, "align_left"),
-                                    crate::model::Align::Center => t(l, "align_center"),
-                                    crate::model::Align::Right => t(l, "align_right"),
-                                })
+                                .selected_text(icons::with_label(
+                                    match align {
+                                        crate::model::Align::Left => icons::ALIGN_LEFT,
+                                        crate::model::Align::Center => icons::ALIGN_CENTER,
+                                        crate::model::Align::Right => icons::ALIGN_RIGHT,
+                                    },
+                                    match align {
+                                        crate::model::Align::Left => t(l, "align_left"),
+                                        crate::model::Align::Center => t(l, "align_center"),
+                                        crate::model::Align::Right => t(l, "align_right"),
+                                    },
+                                ))
                                 .show_ui(ui, |ui| {
                                     for a in [
                                         crate::model::Align::Left,
                                         crate::model::Align::Center,
                                         crate::model::Align::Right,
                                     ] {
-                                        let label = match a {
-                                            crate::model::Align::Left => t(l, "align_left"),
-                                            crate::model::Align::Center => t(l, "align_center"),
-                                            crate::model::Align::Right => t(l, "align_right"),
+                                        let (icon, label) = match a {
+                                            crate::model::Align::Left => {
+                                                (icons::ALIGN_LEFT, t(l, "align_left"))
+                                            }
+                                            crate::model::Align::Center => {
+                                                (icons::ALIGN_CENTER, t(l, "align_center"))
+                                            }
+                                            crate::model::Align::Right => {
+                                                (icons::ALIGN_RIGHT, t(l, "align_right"))
+                                            }
                                         };
-                                        if ui.selectable_label(align == a, label).clicked() {
+                                        if ui
+                                            .selectable_label(
+                                                align == a,
+                                                icons::with_label(icon, label),
+                                            )
+                                            .clicked()
+                                        {
                                             align = a;
                                             ui.close_menu();
                                         }
@@ -530,7 +683,10 @@ impl App {
                                 });
                             ui.add_space(8.0);
                             ui.horizontal(|ui| {
-                                if ui.button(t(l, "apply")).clicked() {
+                                if ui
+                                    .button(icons::with_label(icons::APPLY, t(l, "apply")))
+                                    .clicked()
+                                {
                                     self.begin_change(true);
                                     if let Some(b) = self.doc.blocks.get_mut(idx) {
                                         if let Some(img) = b.image.as_mut() {
@@ -545,7 +701,10 @@ impl App {
                                     }
                                     self.image_edit_dialog = None;
                                 }
-                                if ui.button(t(l, "cancel")).clicked() {
+                                if ui
+                                    .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                                    .clicked()
+                                {
                                     self.image_edit_dialog = None;
                                 }
                             });
@@ -582,7 +741,10 @@ impl App {
                     ui.add(TextEdit::singleline(&mut caption).desired_width(250.0));
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.button(t(l, "apply")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::APPLY, t(l, "apply")))
+                            .clicked()
+                        {
                             self.begin_change(true);
                             if let Some(b) = self.doc.blocks.iter_mut().find(|blk| blk.uid == buid)
                             {
@@ -592,7 +754,10 @@ impl App {
                             }
                             self.table_caption_dialog = None;
                         }
-                        if ui.button(t(l, "cancel")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                            .clicked()
+                        {
                             self.table_caption_dialog = None;
                         }
                     });
@@ -640,7 +805,10 @@ impl App {
                             });
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui.button(t(l, "apply")).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::APPLY, t(l, "apply")))
+                                .clicked()
+                            {
                                 self.begin_change(false);
                                 if let Some(ns) = self.doc.styles_library.get_mut(idx_clone) {
                                     ns.name = name;
@@ -648,7 +816,10 @@ impl App {
                                 }
                                 self.edit_style_dialog = None;
                             }
-                            if ui.button(t(l, "cancel")).clicked() {
+                            if ui
+                                .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                                .clicked()
+                            {
                                 self.edit_style_dialog = None;
                             }
                         });
@@ -672,7 +843,10 @@ impl App {
                     ui.add(TextEdit::singleline(&mut name).desired_width(200.0));
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.button(t(l, "save")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::SAVE, t(l, "save")))
+                            .clicked()
+                        {
                             if !name.trim().is_empty() {
                                 let cur = self.current_fmt();
                                 let n = name.trim().to_string();
@@ -683,7 +857,10 @@ impl App {
                             }
                             self.save_style_dialog = None;
                         }
-                        if ui.button(t(l, "cancel")).clicked() {
+                        if ui
+                            .button(icons::with_label(icons::CANCEL, t(l, "cancel")))
+                            .clicked()
+                        {
                             self.save_style_dialog = None;
                         }
                     });
@@ -709,7 +886,7 @@ impl App {
                         if ui
                             .selectable_label(
                                 self.settings_tab == SettingsTab::Shortcuts,
-                                format!("⌨ {}", t(l, "shortcuts_title")),
+                                icons::with_label(icons::SHORTCUTS, t(l, "shortcuts_title")),
                             )
                             .clicked()
                         {
@@ -718,7 +895,7 @@ impl App {
                         if ui
                             .selectable_label(
                                 self.settings_tab == SettingsTab::Appearance,
-                                "🎨 Apariencia",
+                                icons::with_label(icons::APPEARANCE, "Apariencia"),
                             )
                             .clicked()
                         {
@@ -765,7 +942,13 @@ impl App {
                                                     RichText::new(ctx.format_shortcut(&sc)).weak()
                                                 };
                                                 ui.label(label);
-                                                if ui.button(t(l, "shortcut_change")).clicked() {
+                                                if ui
+                                                    .button(icons::with_label(
+                                                        icons::SHORTCUT_CHANGE,
+                                                        t(l, "shortcut_change"),
+                                                    ))
+                                                    .clicked()
+                                                {
                                                     self.shortcut_capture = Some(name);
                                                 }
                                                 ui.end_row();
@@ -773,7 +956,13 @@ impl App {
                                         });
                                     ui.add_space(6.0);
                                     ui.horizontal(|ui| {
-                                        if ui.button(t(l, "shortcuts_reset")).clicked() {
+                                        if ui
+                                            .button(icons::with_label(
+                                                icons::SHORTCUT_RESET,
+                                                t(l, "shortcuts_reset"),
+                                            ))
+                                            .clicked()
+                                        {
                                             self.shortcut_overrides.clear();
                                             self.shortcut_capture = None;
                                         }
@@ -794,18 +983,44 @@ impl App {
                                     "{}: {} / {} / {}",
                                     t(l, "theme"),
                                     match self.theme {
-                                        UiTheme::Dark => t(l, "theme_dark"),
-                                        UiTheme::Light => t(l, "theme_light"),
+                                        UiTheme::Dark => icons::with_label(
+                                            icons::THEME_DARK,
+                                            t(l, "theme_dark"),
+                                        ),
+                                        UiTheme::Light => icons::with_label(
+                                            icons::THEME_LIGHT,
+                                            t(l, "theme_light"),
+                                        ),
                                     },
                                     match self.density {
-                                        UiDensity::Compact => t(l, "density_compact"),
-                                        UiDensity::Balanced => t(l, "density_normal"),
-                                        UiDensity::Comfortable => t(l, "density_relaxed"),
+                                        UiDensity::Compact => icons::with_label(
+                                            super::chrome::density_icon(UiDensity::Compact),
+                                            t(l, "density_compact"),
+                                        ),
+                                        UiDensity::Balanced => icons::with_label(
+                                            super::chrome::density_icon(UiDensity::Balanced),
+                                            t(l, "density_normal"),
+                                        ),
+                                        UiDensity::Comfortable => icons::with_label(
+                                            super::chrome::density_icon(UiDensity::Comfortable),
+                                            t(l, "density_relaxed"),
+                                        ),
                                     },
                                     match self.layout {
-                                        LayoutPreset::Minimal => "Minimal",
-                                        LayoutPreset::Balanced => "Balanced",
-                                        LayoutPreset::ClassicRibbon => "Classic",
+                                        LayoutPreset::Minimal => icons::with_label(
+                                            super::chrome::layout_icon(LayoutPreset::Minimal),
+                                            "Minimal",
+                                        ),
+                                        LayoutPreset::Balanced => icons::with_label(
+                                            super::chrome::layout_icon(LayoutPreset::Balanced),
+                                            "Balanced",
+                                        ),
+                                        LayoutPreset::ClassicRibbon => icons::with_label(
+                                            super::chrome::layout_icon(
+                                                LayoutPreset::ClassicRibbon,
+                                            ),
+                                            "Classic",
+                                        ),
                                     }
                                 ))
                                 .color(palette.text_muted)
@@ -887,7 +1102,13 @@ impl App {
                                 });
                         }
                         ui.add_space(6.0);
-                        if ui.button(t(l, "update_open_release")).clicked() {
+                        if ui
+                            .button(icons::with_label(
+                                icons::UPDATE_OPEN,
+                                t(l, "update_open_release"),
+                            ))
+                            .clicked()
+                        {
                             open_url = Some(release.url.clone());
                         }
                     }
@@ -899,12 +1120,21 @@ impl App {
                 ui.horizontal(|ui| {
                     let checking = matches!(self.update_state, UpdateUi::Checking);
                     if ui
-                        .add_enabled(!checking, egui::Button::new(t(l, "update_check_again")))
+                        .add_enabled(
+                            !checking,
+                            egui::Button::new(icons::with_label(
+                                icons::UPDATE_AGAIN,
+                                t(l, "update_check_again"),
+                            )),
+                        )
                         .clicked()
                     {
                         check_again = true;
                     }
-                    if ui.button(t(l, "update_close")).clicked() {
+                    if ui
+                        .button(icons::with_label(icons::UPDATE_CLOSE, t(l, "update_close")))
+                        .clicked()
+                    {
                         close = true;
                     }
                 });

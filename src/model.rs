@@ -41,6 +41,31 @@ pub enum Kind {
     Image,
 }
 
+/// Zona del documento a la que pertenece un bloque.
+///
+/// La cabecera y el pie son contenido real (texto enriquecido, imágenes, tablas…),
+/// no simples cadenas de configuración: se editan directamente en la hoja y se
+/// guardan en el Markdown entre marcadores. Todos los bloques viven en
+/// `Doc::blocks`; esta etiqueta indica dónde se dibujan y se exportan.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Zone {
+    #[default]
+    Body,
+    Header,
+    Footer,
+}
+
+impl Zone {
+    /// Nombre i18n de la zona (`""` para el cuerpo).
+    pub fn key(self) -> &'static str {
+        match self {
+            Zone::Body => "",
+            Zone::Header => "header",
+            Zone::Footer => "footer",
+        }
+    }
+}
+
 impl Kind {
     pub fn is_list(self) -> bool {
         matches!(self, Kind::Bullet | Kind::Ordered)
@@ -231,6 +256,8 @@ pub struct Block {
     /// Identificador estable del bloque (se usa como id del widget de edición).
     pub uid: u64,
     pub kind: Kind,
+    /// Zona de la hoja a la que pertenece el bloque (cuerpo, cabecera o pie).
+    pub zone: Zone,
     /// Nivel de anidación (listas).
     pub level: u8,
     pub text: String,
@@ -260,6 +287,7 @@ impl Block {
             image: None,
             uid: next_uid(),
             kind,
+            zone: Zone::Body,
             level: 0,
             text: String::new(),
             styles: vec![],
@@ -281,6 +309,7 @@ impl Block {
             image: None,
             uid: next_uid(),
             kind,
+            zone: Zone::Body,
             level: 0,
             text: text.to_string(),
             styles: vec![Fmt::default(); n],
@@ -332,6 +361,7 @@ impl Block {
             image: None,
             uid: next_uid(),
             kind: self.kind,
+            zone: self.zone,
             level: self.level,
             shadow: tail_text.clone(),
             text: tail_text,
@@ -366,6 +396,7 @@ impl Block {
         let hi = hi.clamp(lo, self.styles.len());
         let (bl, bh) = (byte_of_char(&self.text, lo), byte_of_char(&self.text, hi));
         let mut b = Block::from_text(self.kind, &self.text[bl..bh]);
+        b.zone = self.zone;
         b.styles = self.styles[lo..hi].to_vec();
         b.level = self.level;
         b.lang = self.lang.clone();
@@ -665,6 +696,54 @@ impl Default for Doc {
 }
 
 impl Doc {
+    /// Bloques de una zona del documento, en orden.
+    pub fn zone_blocks(&self, zone: Zone) -> impl Iterator<Item = &Block> {
+        self.blocks.iter().filter(move |b| b.zone == zone)
+    }
+
+    pub fn header_blocks(&self) -> impl Iterator<Item = &Block> {
+        self.zone_blocks(Zone::Header)
+    }
+
+    pub fn body_blocks(&self) -> impl Iterator<Item = &Block> {
+        self.zone_blocks(Zone::Body)
+    }
+
+    pub fn footer_blocks(&self) -> impl Iterator<Item = &Block> {
+        self.zone_blocks(Zone::Footer)
+    }
+
+    /// ¿Hay contenido enriquecido en la cabecera/pie (bloques, no el texto legado)?
+    pub fn has_rich_header(&self) -> bool {
+        self.blocks.iter().any(|b| b.zone == Zone::Header)
+    }
+
+    pub fn has_rich_footer(&self) -> bool {
+        self.blocks.iter().any(|b| b.zone == Zone::Footer)
+    }
+
+    /// Texto plano de los bloques de una zona (para vistas previas y exportadores
+    /// que solo admiten texto, como el CSS de impresión o el modo texto).
+    pub fn zone_text(&self, zone: Zone) -> String {
+        zone_blocks_text(self.zone_blocks(zone))
+    }
+
+    pub fn header_text(&self) -> String {
+        self.zone_text(Zone::Header)
+    }
+
+    pub fn footer_text(&self) -> String {
+        self.zone_text(Zone::Footer)
+    }
+
+    /// Índice de inserción para bloques del cuerpo: antes del pie de página.
+    pub fn body_insert_index(&self) -> usize {
+        self.blocks
+            .iter()
+            .position(|b| b.zone == Zone::Footer)
+            .unwrap_or(self.blocks.len())
+    }
+
     pub fn find(&self, uid: u64) -> Option<&Block> {
         self.blocks.iter().find_map(|b| b.find(uid))
     }
@@ -777,36 +856,54 @@ pub fn base_size_of(s: f32, b: &Block) -> f32 {
     }
 }
 
+/// Une el texto plano de varios bloques (cabecera/pie) para presentaciones
+/// basadas en texto, incluyendo celdas de tabla y leyendas de imagen.
+pub fn zone_blocks_text<'a>(blocks: impl Iterator<Item = &'a Block>) -> String {
+    blocks
+        .map(|b| b.plain_text())
+        .filter(|t| !t.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn zone_index(z: Zone) -> usize {
+    match z {
+        Zone::Body => 0,
+        Zone::Header => 1,
+        Zone::Footer => 2,
+    }
+}
+
 /// Etiquetas de numeración (1., 2., …) para bloques `Ordered`.
+/// La numeración es independiente en cada zona (cuerpo, cabecera y pie).
 pub fn numbering_of(blocks: &[Block]) -> Vec<usize> {
-    {
-        let mut counters: Vec<usize> = vec![0; 16];
-        let mut out = vec![0; blocks.len()];
-        let mut last_level: Option<usize> = None;
-        for (i, b) in blocks.iter().enumerate() {
-            if !b.kind.is_list() {
-                counters.iter_mut().for_each(|c| *c = 0);
-                last_level = None;
-                continue;
-            }
-            let l = (b.level as usize).min(15);
-            if let Some(ll) = last_level {
-                if l < ll {
-                    for c in counters.iter_mut().skip(l + 1) {
-                        *c = 0;
-                    }
+    let mut counters: [[usize; 16]; 3] = [[0; 16]; 3];
+    let mut out = vec![0; blocks.len()];
+    let mut last_level: [Option<usize>; 3] = [None; 3];
+    for (i, b) in blocks.iter().enumerate() {
+        let zi = zone_index(b.zone);
+        if !b.kind.is_list() {
+            counters[zi].iter_mut().for_each(|c| *c = 0);
+            last_level[zi] = None;
+            continue;
+        }
+        let l = (b.level as usize).min(15);
+        if let Some(ll) = last_level[zi] {
+            if l < ll {
+                for c in counters[zi].iter_mut().skip(l + 1) {
+                    *c = 0;
                 }
             }
-            if b.kind == Kind::Ordered {
-                counters[l] += 1;
-                out[i] = counters[l];
-            } else {
-                counters[l] = 0;
-            }
-            last_level = Some(l);
         }
-        out
+        if b.kind == Kind::Ordered {
+            counters[zi][l] += 1;
+            out[i] = counters[zi][l];
+        } else {
+            counters[zi][l] = 0;
+        }
+        last_level[zi] = Some(l);
     }
+    out
 }
 
 /// Etiquetas localizadas (figura, tabla) para la numeración automática de leyendas.
@@ -832,6 +929,35 @@ pub fn caption_prefix(label: &str, n: u32) -> String {
 }
 
 impl Block {
+    /// Texto plano representativo del bloque (incluye celdas de tabla y leyendas
+    /// de imagen) para utilidades que solo admiten texto.
+    pub fn plain_text(&self) -> String {
+        if let Some(t) = &self.table {
+            return t
+                .rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|c| c.text.replace('\n', " "))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        if self.kind == Kind::Image {
+            if let Some(im) = &self.image {
+                if !im.caption.trim().is_empty() {
+                    return im.caption.clone();
+                }
+                if !im.alt.trim().is_empty() {
+                    return im.alt.clone();
+                }
+            }
+        }
+        self.text.clone()
+    }
+
     /// Texto de leyenda efectivo de una imagen: el campo `caption` si existe,
     /// o el texto del bloque (que es el `alt` persistido en Markdown).
     pub fn figure_caption(&self) -> &str {
@@ -855,19 +981,22 @@ impl Block {
 /// Los números son de solo lectura: se calculan al renderizar/exportar y nunca se
 /// escriben en el Markdown, de modo que reordenar figuras los actualiza solo.
 pub fn caption_numbers(blocks: &[Block]) -> Vec<(u32, u32)> {
-    let (mut fig, mut tab) = (0u32, 0u32);
+    let mut counters = [(0u32, 0u32); 3];
     blocks
         .iter()
-        .map(|b| match b.kind {
-            Kind::Image if !b.figure_caption().trim().is_empty() => {
-                fig += 1;
-                (fig, 0)
+        .map(|b| {
+            let c = &mut counters[zone_index(b.zone)];
+            match b.kind {
+                Kind::Image if !b.figure_caption().trim().is_empty() => {
+                    c.0 += 1;
+                    (c.0, 0)
+                }
+                Kind::Table if !b.table_caption().trim().is_empty() => {
+                    c.1 += 1;
+                    (0, c.1)
+                }
+                _ => (0, 0),
             }
-            Kind::Table if !b.table_caption().trim().is_empty() => {
-                tab += 1;
-                (0, tab)
-            }
-            _ => (0, 0),
         })
         .collect()
 }

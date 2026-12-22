@@ -18,8 +18,8 @@ Los instaladores de **Windows**, **macOS** y **Linux** se generan automáticamen
 
 ### Windows (x86_64)
 
-- **Instalador recomendado**: `rustdown-edit-0.1.2-windows-x86_64-setup.exe`. Ejecútalo y sigue el asistente; crea accesos directos en el menú Inicio y el escritorio.
-- **Versión portable**: `rustdown-edit-0.1.2-windows-x86_64.zip`. Descomprímelo y ejecuta `rustdown-edit.exe`.
+- **Instalador recomendado**: `rustdown-edit-0.1.3-windows-x86_64-setup.exe`. Ejecútalo y sigue el asistente; crea accesos directos en el menú Inicio y el escritorio.
+- **Versión portable**: `rustdown-edit-0.1.3-windows-x86_64.zip`. Descomprímelo y ejecuta `rustdown-edit.exe`.
 
 > **Aviso: instalador y ejecutable sin firmar.** El paquete de Windows no está firmado digitalmente, por lo que SmartScreen puede mostrar «Windows protegió tu PC» o advertir de que el editor es desconocido. Es un aviso esperado en un proyecto sin certificado de firma de código; no significa que el archivo esté dañado si lo descargaste desde **Releases**.
 >
@@ -32,8 +32,8 @@ Los instaladores de **Windows**, **macOS** y **Linux** se generan automáticamen
 
 ### macOS
 
-- **Apple Silicon (M1/M2/M3/M4…)**: `rustdown-edit-0.1.2-macos-arm64.dmg`.
-- **Intel**: `rustdown-edit-0.1.2-macos-x86_64.dmg`.
+- **Apple Silicon (M1/M2/M3/M4…)**: `rustdown-edit-0.1.3-macos-arm64.dmg`.
+- **Intel**: `rustdown-edit-0.1.3-macos-x86_64.dmg`.
 
 Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábrelo desde Launchpad.
 
@@ -54,43 +54,43 @@ Abre el `.dmg`, arrastra **rustdown-edit** a la carpeta **Aplicaciones** y ábre
 
 ### Linux (x86_64)
 
-- **Instalador universal (cualquier distribución)**: `rustdown-edit-0.1.2-linux-x86_64.run`
+- **Instalador universal (cualquier distribución)**: `rustdown-edit-0.1.3-linux-x86_64.run`
 
   ```bash
-  sh rustdown-edit-0.1.2-linux-x86_64.run
+  sh rustdown-edit-0.1.3-linux-x86_64.run
   ```
 
   Instala el programa, el acceso al menú de aplicaciones y los iconos solo para tu usuario en `~/.local` (sin root). Para instalarlo para todos los usuarios en `/usr/local`:
 
   ```bash
-  sudo sh rustdown-edit-0.1.2-linux-x86_64.run --system
+  sudo sh rustdown-edit-0.1.3-linux-x86_64.run --system
   ```
 
   Para desinstalar, vuelve a ejecutar el mismo archivo con `--uninstall`.
 
-- **Debian / Ubuntu / derivados**: `rustdown-edit_0.1.2_amd64.deb`
+- **Debian / Ubuntu / derivados**: `rustdown-edit_0.1.3_amd64.deb`
 
   ```bash
-  sudo apt install ./rustdown-edit_0.1.2_amd64.deb
+  sudo apt install ./rustdown-edit_0.1.3_amd64.deb
   ```
 
-- **Fedora / RHEL / openSUSE / derivados**: `rustdown-edit-0.1.2-1.x86_64.rpm`
+- **Fedora / RHEL / openSUSE / derivados**: `rustdown-edit-0.1.3-1.x86_64.rpm`
 
   ```bash
-  sudo dnf install ./rustdown-edit-0.1.2-1.x86_64.rpm
+  sudo dnf install ./rustdown-edit-0.1.3-1.x86_64.rpm
   ```
 
-- **AppImage (cualquier distribución, un solo archivo)**: `rustdown-edit-0.1.2-linux-x86_64.AppImage`
+- **AppImage (cualquier distribución, un solo archivo)**: `rustdown-edit-0.1.3-linux-x86_64.AppImage`
 
   ```bash
-  chmod +x rustdown-edit-0.1.2-linux-x86_64.AppImage
-  ./rustdown-edit-0.1.2-linux-x86_64.AppImage
+  chmod +x rustdown-edit-0.1.3-linux-x86_64.AppImage
+  ./rustdown-edit-0.1.3-linux-x86_64.AppImage
   ```
 
-- **Portable con instalador manual**: `rustdown-edit-0.1.2-linux-x86_64.tar.gz`
+- **Portable con instalador manual**: `rustdown-edit-0.1.3-linux-x86_64.tar.gz`
 
   ```bash
-  tar -xzf rustdown-edit-0.1.2-linux-x86_64.tar.gz
+  tar -xzf rustdown-edit-0.1.3-linux-x86_64.tar.gz
   ./install.sh
   ```
 
@@ -107,7 +107,7 @@ Funciona tanto en **X11** como en **Wayland**. Para ejecutar el programa necesit
 3. Selecciona texto y usa la cinta superior para aplicar formato.
 4. Guarda con **Ctrl/Cmd + S**. El archivo se guarda como `.md` estándar.
 5. Exporta desde **Archivo → Exportar** a **PDF, HTML, Word (`.docx`), texto o Markdown**.
-6. Comprueba si hay una versión nueva con **Archivo → Buscar actualizaciones** o el botón **🔄** de la barra superior. La aplicación consulta GitHub Releases directamente, así que funciona en todos los paquetes (`.run`, `.deb`, `.rpm`, `.AppImage`, `.exe`, `.dmg`).
+6. Comprueba si hay una versión nueva con **Archivo → Buscar actualizaciones** o el botón de actualizaciones de la barra superior. La aplicación consulta GitHub Releases directamente, así que funciona en todos los paquetes (`.run`, `.deb`, `.rpm`, `.AppImage`, `.exe`, `.dmg`).
 
 También puedes abrir un archivo desde la línea de comandos:
 
@@ -125,10 +125,20 @@ rustdown-edit documento.md
 - **Negrita**, *cursiva*, <u>subrayado</u>, ~~tachado~~, `código`, resaltado, superíndice, subíndice, enlaces, color, fuente y tamaño de letra.
 - Pincel de formato, borrado de formato y estilos reutilizables con nombre.
 - Alineación, sangría, interlineado y espacio posterior por bloque.
+- **Cabeceras y pies de página enriquecidos editables en la hoja** (consulta la sección siguiente).
+
+### Cabeceras y pies de página
+
+- Se editan **directamente en la hoja**, como en Word, y admiten texto con formato, imágenes, tablas, listas y cualquier otro bloque del cuerpo.
+- Aparecen en bandas visuales con fondo y borde propios, alineadas con los mismos márgenes izquierdo y derecho que el texto principal.
+- Admiten alineación izquierda, centro y derecha por párrafo, aplicada también en las exportaciones HTML, DOCX y PDF.
+- Se insertan desde **Insertar → Cabecera** o **Insertar → Pie**, y se editan, eliminan o gestionan desde la banda de la hoja, **Configurar página…** o el panel de **Propiedades**.
+- Sustituyen los marcadores `{page}`, `{pages}`, `{title}` y `{date}` también dentro de los bloques enriquecidos.
+- Se guardan en Markdown entre `<!-- md:header -->` / `<!-- md:footer -->` (ver *Cómo se guarda el formato*); las claves `header` y `footer` legadas del *front matter* siguen funcionando como texto plano.
 
 ### Tablas
 
-Inserta una tabla con el botón **▦** o desde *Tabla → Insertar tabla…* (eligiendo filas y columnas). Puedes:
+Inserta una tabla con el botón de tabla de la cinta o desde *Insertar → Tabla* (eligiendo filas y columnas). Puedes:
 
 - Insertar, duplicar, mover y eliminar filas y columnas.
 - Alinear cada columna a izquierda, centro o derecha.
@@ -164,9 +174,11 @@ Inserta una tabla con el botón **▦** o desde *Tabla → Insertar tabla…* (e
 
 - Cuatro idiomas: **español, inglés, portugués y francés**.
 - Temas **claro y oscuro**, tres diseños (minimalista, equilibrado y cinta clásica), densidad de interfaz y zoom.
+- Iconografía consistente en toda la interfaz con la fuente **Bootstrap Icons** incrustada (MIT): sin emojis ni glifos ausentes, con botones de acción que combinan icono y etiqueta en la barra principal, la cinta, los paneles, los menús y los diálogos.
 - Paneles de **propiedades** y **miniaturas** de página.
 - **Atajos de teclado personalizables** en Ajustes.
 - **Autoguardado** cada 5 segundos con recuperación automática al reabrir el archivo.
+- **Comprobación de actualizaciones** desde GitHub Releases, automática al iniciar y manual desde **Archivo → Buscar actualizaciones**.
 
 ---
 
@@ -188,7 +200,7 @@ En macOS usa **⌘ Cmd** donde dice **Ctrl**.
 | Panel de navegación | Ctrl + Shift + O |
 | Zoom + / − / 100 % | Ctrl + = / Ctrl + − / Ctrl + 0 |
 
-Puedes cambiar estos atajos desde **Ajustes (⚙)**.
+Puedes cambiar estos atajos desde **Ajustes** (icono de engranaje).
 
 ---
 
@@ -214,7 +226,41 @@ skip_pages: 0
 Texto <span style="font-family:'Georgia';font-size:16pt;color:#d1242f">grande y rojo</span>, **negrita**, *cursiva* y <u>subrayado</u>.
 ```
 
-Las claves `header` y `footer` configuran la cabecera y el pie de página de los exports (y de la vista de página). Admiten los marcadores `{page}`, `{pages}`, `{title}` y `{date}`. `skip_pages` omite la cabecera y el pie en las primeras N páginas (`0` las muestra en todas). También puedes editarlos desde **Configurar página…** o el panel de **Propiedades**.
+Las cabeceras y pies de página enriquecidos (texto con formato, imágenes, tablas, listas…) se guardan como bloques Markdown normales entre marcadores de comentario HTML, de modo que siguen siendo legibles y editables en cualquier visor:
+
+```markdown
+<!-- md:header -->
+
+**Informe** — {title}
+
+![Logotipo](logo.png)
+
+<!-- /md:header -->
+
+# Contenido del cuerpo
+
+<!-- md:footer -->
+
+Página {page} de {pages}
+
+| Área | Responsable |
+|---|---|
+| Ventas | Ana |
+
+<!-- /md:footer -->
+```
+
+Admiten los marcadores `{page}`, `{pages}`, `{title}` y `{date}`, que se sustituyen también en los bloques enriquecidos. Se insertan y editan directamente en la hoja (botón de cierre en la etiqueta de la zona para quitarlas). En el editor, la cabecera y el pie aparecen en bandas con fondo y borde propios, alineadas con los mismos márgenes izquierdo y derecho que el texto principal, y sus párrafos admiten la misma alineación (izquierda, centro, derecha) que el contenido normal, también al exportar a HTML, DOCX y PDF.
+
+Por compatibilidad, las claves `header` y `footer` del *front matter* YAML siguen funcionando como cabecera/pie de texto plano y se usan cuando no hay bloques enriquecidos:
+
+```yaml
+header: "Informe — {title} ({date})"
+footer: "Página {page} de {pages}"
+skip_pages: 0
+```
+
+`skip_pages` omite la cabecera y el pie en las primeras N páginas (`0` las muestra en todas). También puedes gestionar la cabecera y el pie desde **Configurar página…** o el panel de **Propiedades**.
 
 Así el documento sigue siendo legible y editable en cualquier visor Markdown. Ten en cuenta que algunos visores (por ejemplo, vistas previas que bloquean estilos HTML) pueden mostrar los colores o tamaños de forma limitada; rustdown-edit conserva toda la información al abrir y guardar.
 
@@ -261,3 +307,5 @@ Para generar los instaladores localmente puedes usar los scripts de `packaging/`
 ## Licencia
 
 Este proyecto se distribuye bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE).
+
+La interfaz incrusta [Bootstrap Icons](https://icons.getbootstrap.com/) v1.11.3 bajo licencia MIT; consulta [assets/fonts/bootstrap-icons-LICENSE.txt](assets/fonts/bootstrap-icons-LICENSE.txt).

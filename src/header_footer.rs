@@ -1,7 +1,7 @@
 //! Cabeceras y pies de página: marcadores de posición y utilidades comunes
 //! para el editor y los exportadores (HTML, PDF y DOCX).
 
-use crate::model::Settings;
+use crate::model::{Doc, Settings};
 
 /// Fecha actual en formato ISO `AAAA-MM-DD` (UTC, sin dependencias externas).
 pub fn today_iso() -> String {
@@ -93,7 +93,7 @@ pub fn tokens(text: &str) -> Vec<Token<'_>> {
 }
 
 impl Settings {
-    /// ¿Hay cabecera o pie configurados?
+    /// ¿Hay cabecera o pie configurados como texto legado?
     pub fn has_header_footer(&self) -> bool {
         !self.header.trim().is_empty() || !self.footer.trim().is_empty()
     }
@@ -101,6 +101,39 @@ impl Settings {
     /// ¿Alguno de los textos usa el marcador `{pages}`?
     pub fn header_footer_needs_page_count(&self) -> bool {
         self.header.contains("{pages}") || self.footer.contains("{pages}")
+    }
+}
+
+impl Doc {
+    /// ¿Hay cabecera o pie, en bloques enriquecidos o en el formato legado?
+    pub fn has_header_footer(&self) -> bool {
+        self.has_rich_header()
+            || self.has_rich_footer()
+            || self.settings.has_header_footer()
+    }
+
+    /// Texto efectivo de la cabecera (bloques enriquecidos o cadena legada).
+    pub fn effective_header_text(&self) -> String {
+        if self.has_rich_header() {
+            self.header_text()
+        } else {
+            self.settings.header.clone()
+        }
+    }
+
+    /// Texto efectivo del pie (bloques enriquecidos o cadena legada).
+    pub fn effective_footer_text(&self) -> String {
+        if self.has_rich_footer() {
+            self.footer_text()
+        } else {
+            self.settings.footer.clone()
+        }
+    }
+
+    /// ¿Se usa `{pages}` en la cabecera o el pie efectivos?
+    pub fn header_footer_needs_page_count(&self) -> bool {
+        self.effective_header_text().contains("{pages}")
+            || self.effective_footer_text().contains("{pages}")
     }
 }
 
